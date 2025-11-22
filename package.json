@@ -1,0 +1,25 @@
+{
+  "name": "movies-streaming-test",
+  "version": "1.0.0",
+  "description": "Interactive CLI to test movie/series scraping from HDHub",
+  "main": "test-scraper.ts",
+  "scripts": {
+    "test": "ts-node test-scraper.ts",
+    "dev": "ts-node test-scraper.ts"
+  },
+  "keywords": ["streaming", "scraper", "hdhub"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.6.2",
+    "cheerio": "^1.0.0-rc.12",
+    "readline-sync": "^1.4.10"
+  },
+  "devDependencies": {
+    "@types/cheerio": "^0.22.35",
+    "@types/node": "^20.10.5",
+    "@types/readline-sync": "^1.4.8",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  }
+}
