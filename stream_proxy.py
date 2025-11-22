@@ -10,57 +10,121 @@ from aiohttp import web
 #python stream_proxy.py --url "" --host 127.0.0.1 --port 8080  
 HTML_TEMPLATE = """
 <!doctype html>
-<html lang=\"en\">
+<html lang="en">
   <head>
-    <meta charset=\"utf-8\" />
-    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Universal Streaming Proxy</title>
+    <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
     <style>
+      :root {{
+        --plyr-color-main: #3b82f6;
+        --plyr-video-background: #000;
+        --plyr-menu-background: #1e293b;
+        --plyr-menu-color: #e2e8f0;
+      }}
       body {{
         font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         margin: 0;
-        padding: 2rem;
+        padding: 0;
         background: #0f172a;
         color: #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
       }}
-      .card {{
-        max-width: 960px;
-        margin: 0 auto;
-        background: #1e293b;
+      .container {{
+        width: 100%;
+        max-width: 1200px;
+        padding: 1rem;
+        box-sizing: border-box;
+      }}
+      .video-wrapper {{
+        background: #000;
         border-radius: 16px;
-        padding: 1.5rem;
-        box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.5);
+        overflow: hidden;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        aspect-ratio: 16/9;
+        width: 100%;
       }}
       video {{
         width: 100%;
-        height: auto;
-        border-radius: 12px;
-        background: #000;
+        height: 100%;
       }}
-      p {{
-        margin-top: 1rem;
-        line-height: 1.5;
+      .info {{
+        margin-top: 1.5rem;
+        text-align: center;
+        color: #94a3b8;
+        font-size: 0.9rem;
       }}
       code {{
-        background: rgba(148, 163, 184, 0.2);
-        padding: 0.1rem 0.4rem;
-        border-radius: 6px;
-        font-size: 0.9rem;
+        background: rgba(148, 163, 184, 0.1);
+        padding: 0.2rem 0.4rem;
+        border-radius: 4px;
       }}
     </style>
   </head>
   <body>
-    <div class=\"card\">
-      <h1>Universal Streaming Proxy</h1>
-      <video controls autoplay playsinline>
-        <source src=\"{playlist_url}\" type=\"application/vnd.apple.mpegurl\" />
-        Your browser does not support HLS playback.
-      </video>
-      <p>
-        The video/audio are transcoded to H.264/AAC HLS segments so browsers can play virtually any
-        original container or codec without installing extensions.
-      </p>
+    <div class="container">
+      <div class="video-wrapper">
+        <video id="player" controls crossorigin playsinline>
+          <source src="{playlist_url}" type="application/vnd.apple.mpegurl" />
+        </video>
+      </div>
+
+      <div class="info">
+        <p>Source: <code>{source_url}</code></p>
+      </div>
     </div>
+
+    <script src="https://cdn.plyr.io/3.7.8/plyr.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {{
+        const source = "{playlist_url}";
+        const video = document.querySelector('#player');
+        
+        // Initialize Plyr with custom controls to match the requested UI
+        const player = new Plyr(video, {{
+          controls: [
+            'play-large', // The large play button in the center
+            'restart', // Restart playback
+            'rewind', // Rewind by the seek time (default 10 seconds)
+            'play', // Play/pause playback
+            'fast-forward', // Fast forward by the seek time (default 10 seconds)
+            'progress', // The progress bar and scrubber for playback and buffering
+            'current-time', // The current time of playback
+            'duration', // The full duration of the media
+            'mute', // Toggle mute
+            'volume', // Volume control
+            'captions', // Toggle captions
+            'settings', // Settings menu
+            'pip', // Picture-in-picture (currently Safari only)
+            'airplay', // Airplay (currently Safari only)
+            'fullscreen', // Toggle fullscreen
+          ],
+          seekTime: 10,
+          keyboard: {{ focused: true, global: true }},
+        }});
+
+        // Initialize HLS
+        if (Hls.isSupported()) {{
+          const hls = new Hls();
+          hls.loadSource(source);
+          hls.attachMedia(video);
+          window.hls = hls;
+          
+          // Handle changing captions
+          player.on('languagechange', () => {{
+            setTimeout(() => hls.subtitleTrack = player.currentTrack, 50);
+          }});
+        }} else if (video.canPlayType('application/vnd.apple.mpegurl')) {{
+          video.src = source;
+        }}
+      }});
+    </script>
   </body>
 </html>
 """
@@ -80,7 +144,7 @@ def build_ffmpeg_command(
         "ffmpeg",
         "-y",
         "-loglevel",
-        "error",
+        "warning",
         "-i",
         source_url,
         "-c:v",
@@ -185,7 +249,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--startup-timeout",
         type=int,
-        default=20,
+        default=60,
         help="Seconds to wait for ffmpeg to emit the first playlist before aborting",
     )
     return parser.parse_args()
@@ -200,6 +264,9 @@ async def run_proxy(args: argparse.Namespace) -> None:
     runner: web.AppRunner | None = None
 
     try:
+        # Trim whitespace from URL to prevent ffmpeg errors
+        args.url = args.url.strip()
+
         cmd = build_ffmpeg_command(
             source_url=args.url,
             output_dir=temp_dir,
@@ -226,13 +293,56 @@ async def run_proxy(args: argparse.Namespace) -> None:
             asyncio.create_task(pipe_stream(ffmpeg_proc.stderr, "ffmpeg")),
         ]
 
-        await wait_for_playlist(playlist_path, timeout=args.startup_timeout)
+        # Wait for playlist, but also check if ffmpeg fails early
+        elapsed = 0.0
+        interval = 0.5
+        playlist_ready = False
+        print(f"Waiting for playlist generation (timeout: {args.startup_timeout}s)...")
+        
+        while elapsed < args.startup_timeout:
+            if ffmpeg_proc.returncode is not None:
+                # Process exited early
+                raise RuntimeError(f"ffmpeg exited early with code {ffmpeg_proc.returncode}. Check logs for details.")
+            
+            if playlist_path.exists() and playlist_path.stat().st_size > 0:
+                playlist_ready = True
+                print("Playlist generated successfully!")
+                break
+            
+            if elapsed > 0 and int(elapsed) % 5 == 0:
+                 print(f"Still waiting... ({int(elapsed)}s)")
+
+            await asyncio.sleep(interval)
+            elapsed += interval
+        
+        if not playlist_ready:
+             raise TimeoutError(f"Timed out after {args.startup_timeout}s waiting for HLS playlist. Check your network connection or the URL.")
 
         app = create_app(temp_dir, playlist_name, args.url)
         runner = web.AppRunner(app)
         await runner.setup()
-        site = web.TCPSite(runner, host=args.host, port=args.port)
-        await site.start()
+        # Try to bind to the requested port, or find the next available one
+        retries = 10
+        for i in range(retries):
+            try:
+                site = web.TCPSite(runner, host=args.host, port=args.port + i)
+                await site.start()
+                # Update args.port to the actual bound port
+                args.port = args.port + i
+                break
+            except OSError as e:
+                # Check for common port errors:
+                # 13: EACCES (Permission denied)
+                # 48: EADDRINUSE (Address already in use - Mac/Linux)
+                # 98: EADDRINUSE (Address already in use - Linux)
+                # 10013: WSAEACCES (Permission denied - Windows)
+                # 10048: WSAEADDRINUSE (Address already in use - Windows)
+                if e.errno in {13, 48, 98, 10013, 10048}:
+                    print(f"Port {args.port + i} is busy or restricted, trying {args.port + i + 1}...")
+                    if i == retries - 1:
+                        raise RuntimeError(f"Could not find an available port starting from {args.port}") from e
+                else:
+                    raise
 
         display_host = "127.0.0.1" if args.host in {"0.0.0.0", "::"} else args.host
         print("================ Universal Streaming Proxy ================")
