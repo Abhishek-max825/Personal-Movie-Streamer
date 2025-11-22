@@ -1,0 +1,8 @@
+Probing https://cdn.gigabytes.live/Kantara-Chapter.1.2025.720p.HEVC.WEB-DL.Hindi.Line-Kannada.ESub.x265-HDHub4u.Ms.mkv...
+
+[No Headers] Status: 403 Forbidden
+[Referer: hdhub4u.guide/] Status: 403 Forbidden
+[Referer: hdhub4u.guide] Status: 403 Forbidden
+[UA Only] Status: 403 Forbidden
+[UA + Referer] Status: 403 Forbidden
+[UA + Referer (no slash)] Status: 403 Forbidden

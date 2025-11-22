@@ -5,9 +5,12 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import List
+import json
+import subprocess
 
 from aiohttp import web
-#python stream_proxy.py --url "" --host 127.0.0.1 --port 8080  
+
+# HTML Template with robust Audio Selector injection
 HTML_TEMPLATE = """
 <!doctype html>
 <html lang="en">
@@ -48,6 +51,7 @@ HTML_TEMPLATE = """
         box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
         aspect-ratio: 16/9;
         width: 100%;
+        position: relative;
       }}
       video {{
         width: 100%;
@@ -64,6 +68,34 @@ HTML_TEMPLATE = """
         padding: 0.2rem 0.4rem;
         border-radius: 4px;
       }}
+      /* Custom Audio Selector in Control Bar */
+      .plyr__audio-control {{
+        margin-left: 10px;
+        position: relative;
+        display: flex;
+        align-items: center;
+      }}
+      .plyr__audio-select {{
+        background: transparent;
+        color: #fff;
+        border: none;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        padding: 5px;
+        opacity: 0.8;
+        transition: opacity 0.3s;
+        appearance: none; /* Remove default arrow */
+        -webkit-appearance: none;
+      }}
+      .plyr__audio-select:hover {{
+        opacity: 1;
+        color: var(--plyr-color-main, #3b82f6);
+      }}
+      .plyr__audio-select:focus {{
+        outline: none;
+      }}
+      /* No custom CSS needed as we reuse Plyr classes */
     </style>
   </head>
   <body>
@@ -86,25 +118,14 @@ HTML_TEMPLATE = """
         const source = "{playlist_url}";
         const video = document.querySelector('#player');
         
-        // Initialize Plyr with custom controls to match the requested UI
+        // Initialize Plyr
         const player = new Plyr(video, {{
           controls: [
-            'play-large', // The large play button in the center
-            'restart', // Restart playback
-            'rewind', // Rewind by the seek time (default 10 seconds)
-            'play', // Play/pause playback
-            'fast-forward', // Fast forward by the seek time (default 10 seconds)
-            'progress', // The progress bar and scrubber for playback and buffering
-            'current-time', // The current time of playback
-            'duration', // The full duration of the media
-            'mute', // Toggle mute
-            'volume', // Volume control
-            'captions', // Toggle captions
-            'settings', // Settings menu
-            'pip', // Picture-in-picture (currently Safari only)
-            'airplay', // Airplay (currently Safari only)
-            'fullscreen', // Toggle fullscreen
+            'play-large', 'restart', 'rewind', 'play', 'fast-forward',
+            'progress', 'current-time', 'duration', 'mute', 'volume',
+            'captions', 'settings', 'pip', 'airplay', 'fullscreen',
           ],
+          settings: ['captions', 'quality', 'speed'],
           seekTime: 10,
           keyboard: {{ focused: true, global: true }},
         }});
@@ -116,10 +137,144 @@ HTML_TEMPLATE = """
           hls.attachMedia(video);
           window.hls = hls;
           
-          // Handle changing captions
+          // Handle Audio Tracks
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {{
+            const tracks = hls.audioTracks;
+            console.log("Audio tracks found:", tracks);
+
+            // Persistent check loop
+            setInterval(() => {{
+               const tracks = hls.audioTracks;
+               if (!tracks || tracks.length < 1) return;
+
+               const menu = document.querySelector('.plyr__menu');
+               if (!menu) return;
+
+               // Check if already injected
+               if (document.getElementById('plyr-audio-menu')) return;
+
+               // Find the Home pane (contains the "Speed" button)
+               // We look for a button that contains a span with text "Speed"
+               const allButtons = Array.from(menu.querySelectorAll('button'));
+               const speedBtn = allButtons.find(btn => {{
+                   const span = btn.querySelector('span');
+                   return span && span.textContent.trim() === 'Speed';
+               }});
+
+               if (!speedBtn) return; // Speed menu not ready yet
+
+               const homeContent = speedBtn.parentElement;
+               if (!homeContent) return;
+
+               console.log("Injecting Audio menu (persistent check)...");
+
+               // 1. Create the Main Menu Button
+               const audioBtn = document.createElement('button');
+               audioBtn.type = 'button';
+               audioBtn.className = 'plyr__control plyr__control--forward';
+               audioBtn.role = 'menuitem';
+               audioBtn.setAttribute('aria-haspopup', 'true');
+               audioBtn.innerHTML = `
+                   <span>Audio</span>
+                   <span class="plyr__menu__value">Default</span>
+               `;
+               
+               // Insert after Speed
+               if (speedBtn.nextSibling) {{
+                   homeContent.insertBefore(audioBtn, speedBtn.nextSibling);
+               }} else {{
+                   homeContent.appendChild(audioBtn);
+               }}
+
+               // 2. Create the Sub-menu Container
+               const audioPane = document.createElement('div');
+               audioPane.id = 'plyr-audio-menu';
+               audioPane.className = 'plyr__menu__container';
+               audioPane.hidden = true;
+               audioPane.innerHTML = `
+                   <div class="plyr__control--back">
+                       <button type="button" class="plyr__control plyr__control--back">
+                           <span>Settings</span>
+                           <span class="plyr__sr-only">Go back to previous menu</span>
+                       </button>
+                       <span class="plyr__menu__label">Audio</span>
+                   </div>
+                   <div class="plyr__menu__content"></div>
+               `;
+               
+               const contentDiv = audioPane.querySelector('.plyr__menu__content');
+               
+               // 3. Populate Audio Tracks
+               tracks.forEach((track, index) => {{
+                   const button = document.createElement('button');
+                   button.type = 'button';
+                   button.className = 'plyr__control';
+                   button.role = 'menuitemradio';
+                   button.innerHTML = `
+                       <span>${{track.name || `Audio ${{index + 1}}`}}</span>
+                   `;
+                   
+                   button.addEventListener('click', () => {{
+                       hls.audioTrack = index;
+                       updateAudioUI(index);
+                       showHome();
+                   }});
+                   
+                   contentDiv.appendChild(button);
+               }});
+               
+               menu.appendChild(audioPane);
+
+               // 4. Navigation Logic
+               const homePane = homeContent.closest('.plyr__menu__container');
+               
+               const showAudio = () => {{
+                   homePane.hidden = true;
+                   audioPane.hidden = false;
+               }};
+               
+               const showHome = () => {{
+                   audioPane.hidden = true;
+                   homePane.hidden = false;
+               }};
+               
+               audioBtn.addEventListener('click', showAudio);
+               audioPane.querySelector('.plyr__control--back').addEventListener('click', showHome);
+               
+               // 5. UI Update Helper
+               const updateAudioUI = (trackId) => {{
+                   const buttons = contentDiv.querySelectorAll('button');
+                   buttons.forEach((btn, idx) => {{
+                       if (idx === trackId) {{
+                           btn.setAttribute('aria-checked', 'true');
+                           btn.classList.add('plyr__control--pressed');
+                       }} else {{
+                           btn.setAttribute('aria-checked', 'false');
+                           btn.classList.remove('plyr__control--pressed');
+                       }}
+                   }});
+                   
+                   const trackName = tracks[trackId].name || `Audio ${{trackId + 1}}`;
+                   const valueSpan = audioBtn.querySelector('.plyr__menu__value');
+                   if (valueSpan) valueSpan.textContent = trackName;
+               }};
+               
+               // Initial State
+               updateAudioUI(hls.audioTrack);
+               
+               // Listen for external changes
+               hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (event, data) => {{
+                   updateAudioUI(data.id);
+               }});
+
+            }}, 1000); // Check every second
+          }});
+
+          // Handle captions
           player.on('languagechange', () => {{
             setTimeout(() => hls.subtitleTrack = player.currentTrack, 50);
           }});
+
         }} else if (video.canPlayType('application/vnd.apple.mpegurl')) {{
           video.src = source;
         }}
@@ -129,6 +284,48 @@ HTML_TEMPLATE = """
 </html>
 """
 
+# Headers to mimic a browser and avoid 403 Forbidden
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Referer": "https://hdhub4u.guide/",
+    "Accept": "*/*",
+    "Connection": "keep-alive",
+    "Sec-Fetch-Dest": "video",
+    "Sec-Fetch-Mode": "no-cors",
+    "Sec-Fetch-Site": "cross-site",
+    "Pragma": "no-cache",
+    "Cache-Control": "no-cache",
+}
+
+def get_audio_track_count(source_url: str) -> int:
+    """
+    Probes the source URL to count the number of audio tracks.
+    Returns 0 if probing fails.
+    """
+    # Format headers for ffprobe/ffmpeg
+    headers_str = "".join(f"{k}: {v}\\r\\n" for k, v in HEADERS.items())
+    
+    cmd = [
+        "ffprobe",
+        "-v", "error",
+        "-headers", headers_str,
+        "-select_streams", "a",
+        "-show_entries", "stream=index",
+        "-of", "json",
+        source_url
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        if result.returncode != 0:
+            print(f"Warning: ffprobe failed: {result.stderr}")
+            return 1 # Default to 1 if probe fails but we want to try anyway
+        
+        data = json.loads(result.stdout)
+        return len(data.get("streams", []))
+    except Exception as e:
+        print(f"Warning: Could not probe source: {e}")
+        return 1
+
 
 def build_ffmpeg_command(
     source_url: str,
@@ -137,42 +334,69 @@ def build_ffmpeg_command(
     video_bitrate: str,
     audio_bitrate: str,
     preset: str,
+    audio_track_count: int,
 ) -> List[str]:
-    playlist_path = output_dir / "stream.m3u8"
-    segment_pattern = output_dir / "segment_%05d.ts"
-    return [
+    # Master playlist name (what the browser loads)
+    master_playlist_name = "stream.m3u8"
+    
+    # Variant playlist pattern (what ffmpeg generates for each stream)
+    # e.g. stream_0.m3u8 (video), stream_1.m3u8 (audio 1), etc.
+    variant_playlist_pattern = output_dir / "stream_%v.m3u8"
+    
+    # Segment pattern must also be unique per variant
+    segment_pattern = output_dir / "segment_%v_%05d.ts"
+    
+    # Format headers for ffmpeg
+    headers_str = "".join(f"{k}: {v}\\r\\n" for k, v in HEADERS.items())
+
+    cmd = [
         "ffmpeg",
         "-y",
-        "-loglevel",
-        "warning",
-        "-i",
-        source_url,
-        "-c:v",
-        "libx264",
-        "-preset",
-        preset,
-        "-tune",
-        "zerolatency",
-        "-b:v",
-        video_bitrate,
-        "-c:a",
-        "aac",
-        "-b:a",
-        audio_bitrate,
-        "-ac",
-        "2",
-        "-f",
-        "hls",
-        "-hls_time",
-        str(segment_duration),
-        "-hls_playlist_type",
-        "event",
-        "-hls_flags",
-        "delete_segments+program_date_time",
-        "-hls_segment_filename",
-        str(segment_pattern),
-        str(playlist_path),
+        "-loglevel", "warning",
+        "-headers", headers_str,
+        "-i", source_url,
+        "-map", "0:v:0", # Always map first video
     ]
+
+    # Map all detected audio tracks
+    var_map_parts = ["v:0,agroup:audio,default:yes"]
+    
+    if audio_track_count > 0:
+        for i in range(audio_track_count):
+            cmd.extend(["-map", f"0:a:{i}"])
+            # Add audio to the group. 
+            # We can try to set language metadata if we had it, but for now we rely on source metadata copying.
+            var_map_parts.append(f"a:{i},agroup:audio")
+    else:
+        # Fallback
+        cmd.extend(["-map", "0:a:0"])
+        var_map_parts.append("a:0,agroup:audio")
+
+    var_stream_map = " ".join(var_map_parts)
+
+    cmd.extend([
+        "-c:v", "libx264",
+        "-preset", preset,
+        "-tune", "zerolatency",
+        "-b:v", video_bitrate,
+        
+        "-c:a", "aac",
+        "-b:a", audio_bitrate,
+        "-ac", "2",
+        
+        "-f", "hls",
+        "-hls_time", str(segment_duration),
+        "-hls_playlist_type", "event",
+        "-hls_flags", "delete_segments+program_date_time",
+        "-master_pl_name", master_playlist_name,
+        "-hls_segment_filename", str(segment_pattern),
+        "-var_stream_map", var_stream_map,
+        
+        # Output the variant playlist pattern
+        str(variant_playlist_pattern),
+    ])
+    
+    return cmd
 
 
 async def pipe_stream(stream: asyncio.StreamReader | None, prefix: str) -> None:
@@ -252,6 +476,12 @@ def parse_args() -> argparse.Namespace:
         default=60,
         help="Seconds to wait for ffmpeg to emit the first playlist before aborting",
     )
+    parser.add_argument(
+        "--headers",
+        type=str,
+        default=None,
+        help="JSON string of HTTP headers to use (overrides defaults)",
+    )
     return parser.parse_args()
 
 
@@ -267,6 +497,23 @@ async def run_proxy(args: argparse.Namespace) -> None:
         # Trim whitespace from URL to prevent ffmpeg errors
         args.url = args.url.strip()
 
+        # Update HEADERS based on args or URL
+        if args.headers:
+            try:
+                custom_headers = json.loads(args.headers)
+                HEADERS.update(custom_headers)
+            except json.JSONDecodeError:
+                print("Warning: Invalid JSON in --headers, ignoring.")
+        else:
+            # Default behavior: use hdhub4u.guide as it's the likely source
+            HEADERS["Referer"] = "https://hdhub4u.guide/"
+            print(f"Using default Referer: {HEADERS['Referer']}")
+
+        # Probe for audio tracks
+        print("Probing source for audio tracks...")
+        audio_count = get_audio_track_count(args.url)
+        print(f"Found {audio_count} audio track(s).")
+
         cmd = build_ffmpeg_command(
             source_url=args.url,
             output_dir=temp_dir,
@@ -274,6 +521,7 @@ async def run_proxy(args: argparse.Namespace) -> None:
             video_bitrate=args.video_bitrate,
             audio_bitrate=args.audio_bitrate,
             preset=args.preset,
+            audio_track_count=audio_count,
         )
 
         print("Launching ffmpeg to transcode into HLS...")

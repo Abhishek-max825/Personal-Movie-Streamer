@@ -25,11 +25,17 @@ export const getMeta = async function ({
         .find('a[href*="imdb.com/title/tt"]:not([href*="imdb.com/title/tt/"])')
         .attr("href")
         ?.split("/")[4] || "";
-    const title = container
-      .find(
-        'h2[data-ved="2ahUKEwjL0NrBk4vnAhWlH7cAHRCeAlwQ3B0oATAfegQIFBAM"],h2[data-ved="2ahUKEwiP0pGdlermAhUFYVAKHV8tAmgQ3B0oATAZegQIDhAM"]'
-      )
-      .text();
+    let title = container.find("h1").first().text().trim();
+    if (!title) {
+      title = container.find("h2").first().text().trim();
+    }
+    if (!title) {
+      title = container.find(".entry-title").text().trim();
+    }
+    // Fallback to page title if still empty, cleaning up common suffixes
+    if (!title) {
+      title = $("title").text().replace("– HDHub4u", "").replace("Official", "").trim();
+    }
     const type = title.toLocaleLowerCase().includes("season")
       ? "series"
       : "movie";

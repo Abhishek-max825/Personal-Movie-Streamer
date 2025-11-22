@@ -41,7 +41,7 @@ export const getSearchPosts = async function ({
   const baseUrl = await getBaseUrl("hdhub");
   // Use WordPress search format which returns static HTML with .recent-movies
   const url = `${baseUrl}/page/${page}/?s=${encodeURIComponent(searchQuery)}`;
-  console.log("🔍 Search URL:", url);
+  // console.log("🔍 Search URL:", url);
   return posts({ url, signal, providerContext });
 };
 
@@ -56,19 +56,19 @@ async function posts({
 }): Promise<Post[]> {
   const { cheerio } = providerContext;
   try {
-    console.log("📡 Fetching:", url);
+    // console.log("📡 Fetching:", url);
     const res = await fetch(url, {
       headers: hdbHeaders,
       signal,
     });
     const data = await res.text();
-    console.log("📄 HTML length:", data.length);
+    // console.log("📄 HTML length:", data.length);
 
     const $ = cheerio.load(data);
     const catalog: Post[] = [];
 
     const recentMovies = $(".recent-movies");
-    console.log("🎬 Found .recent-movies:", recentMovies.length);
+    // console.log("🎬 Found .recent-movies:", recentMovies.length);
 
     $(".recent-movies")
       .children()
@@ -86,7 +86,7 @@ async function posts({
         }
       });
 
-    console.log(`✅ Extracted ${catalog.length} post(s)`);
+    // console.log(`✅ Extracted ${catalog.length} post(s)`);
     return catalog;
   } catch (err) {
     console.error("hdhubGetPosts error:", err);

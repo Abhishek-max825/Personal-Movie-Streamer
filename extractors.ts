@@ -11,7 +11,7 @@ export async function hubcloudExtracter(
     signal: AbortSignal
 ): Promise<Stream[]> {
     try {
-        console.log("🔍 Extracting from hubcloud:", link);
+        // console.log("🔍 Extracting from hubcloud:", link);
 
         const headers = {
             "User-Agent":
@@ -92,7 +92,7 @@ export async function hubcloudExtracter(
 
         // Method 4: Look for download buttons and follow through multi-level intermediate pages
         const downloadButtons = $('a:contains("Download"), button:contains("Download"), a:contains("Server")');
-        console.log(`🔘 Found ${downloadButtons.length} download button(s)`);
+        // console.log(`🔘 Found ${downloadButtons.length} download button(s)`);
 
         for (let i = 0; i < downloadButtons.length; i++) {
             const elem = downloadButtons[i];
@@ -100,7 +100,7 @@ export async function hubcloudExtracter(
             const text = $(elem).text();
             const quality = text.match(/(\d+p|HD|SD|4K|10Gbps|FSL)/i)?.[0] || "unknown";
 
-            console.log(`  Button ${i + 1}: "${text.trim()}" → ${href?.substring(0, 60)}...`);
+            // console.log(`  Button ${i + 1}: "${text.trim()}" → ${href?.substring(0, 60)}...`);
 
             if (href && href.includes("http")) {
                 // Check if this is an intermediate page (gamerxyt, pixel.hubcdn, etc)
@@ -109,7 +109,7 @@ export async function hubcloudExtracter(
                     href.includes("pixlor-downloads");
 
                 if (isIntermediate) {
-                    console.log(`  ↳ Fetching intermediate page (level 1)...`);
+                    // console.log(`  ↳ Fetching intermediate page (level 1)...`);
                     try {
                         // Fetch the first intermediate page (e.g., gamerxyt.com)
                         const page1 = await axios.get(href, { headers, signal });
@@ -118,17 +118,17 @@ export async function hubcloudExtracter(
 
                         // Look for download buttons on this page
                         const level1Buttons = $page1('a:contains("Download"), a:contains("Server"), a:contains("10Gbps")');
-                        console.log(`    Found ${level1Buttons.length} download button(s) on level 1`);
+                        // console.log(`    Found ${level1Buttons.length} download button(s) on level 1`);
 
                         if (level1Buttons.length > 0) {
                             const level1Href = $page1(level1Buttons[0]).attr("href");
                             const level1Text = $page1(level1Buttons[0]).text().trim();
-                            console.log(`    Level 1 link: "${level1Text}" → ${level1Href?.substring(0, 60)}...`);
+                            // console.log(`    Level 1 link: "${level1Text}" → ${level1Href?.substring(0, 60)}...`);
 
                             if (level1Href && level1Href.includes("http")) {
                                 // Check if this is ANOTHER intermediate page (pixel.hubcdn.fans)
                                 if (level1Href.includes("pixel.hubcdn") || level1Href.includes("pixlor-downloads")) {
-                                    console.log(`    ↳ Fetching intermediate page (level 2)...`);
+                                    // console.log(`    ↳ Fetching intermediate page (level 2)...`);
                                     try {
                                         const page2 = await axios.get(level1Href, { headers, signal });
                                         const html2 = page2.data;
@@ -136,55 +136,55 @@ export async function hubcloudExtracter(
 
                                         // Look for "Download Here" button
                                         const finalButton = $page2('a:contains("Download Here"), a:contains("Download"), a[href*="googleusercontent"]');
-                                        console.log(`      Found ${finalButton.length} download button(s) on level 2`);
+                                        // console.log(`      Found ${finalButton.length} download button(s) on level 2`);
 
                                         if (finalButton.length > 0) {
                                             const finalUrl = $page2(finalButton[0]).attr("href");
                                             if (finalUrl && finalUrl.includes("http")) {
-                                                console.log(`      ✓ FINAL URL: ${finalUrl.substring(0, 80)}...`);
+                                                // console.log(`      ✓ FINAL URL: ${finalUrl.substring(0, 80)}...`);
                                                 streams.push({
                                                     quality: quality,
                                                     url: finalUrl,
                                                 });
                                             } else {
-                                                console.log(`      ⚠️  No valid final URL`);
+                                                // console.log(`      ⚠️  No valid final URL`);
                                                 streams.push({ quality: quality, url: level1Href });
                                             }
                                         } else {
-                                            console.log(`      ⚠️  No Download Here button found`);
+                                            // console.log(`      ⚠️  No Download Here button found`);
                                             streams.push({ quality: quality, url: level1Href });
                                         }
                                     } catch (error: any) {
-                                        console.log(`      ⚠️  Failed level 2:`, error.message);
+                                        // console.log(`      ⚠️  Failed level 2:`, error.message);
                                         streams.push({ quality: quality, url: level1Href });
                                     }
                                 } else {
                                     // Level 1 link is the final download
-                                    console.log(`    ✓ Level 1 is final download`);
+                                    // console.log(`    ✓ Level 1 is final download`);
                                     streams.push({ quality: quality, url: level1Href });
                                 }
                             } else {
-                                console.log(`    ⚠️  No valid level 1 href`);
+                                // console.log(`    ⚠️  No valid level 1 href`);
                                 streams.push({ quality: quality, url: href });
                             }
                         } else {
-                            console.log(`    ⚠️  No buttons on level 1`);
+                            // console.log(`    ⚠️  No buttons on level 1`);
                             streams.push({ quality: quality, url: href });
                         }
                     } catch (error: any) {
-                        console.log(`  ⚠️  Failed level 1:`, error.message);
+                        // console.log(`  ⚠️  Failed level 1:`, error.message);
                         streams.push({ quality: quality, url: href });
                     }
                 } else {
                     // Direct link
-                    console.log(`  ✓ Direct link`);
+                    // console.log(`  ✓ Direct link`);
                     streams.push({ quality: quality, url: href });
                 }
             }
         }
 
         if (streams.length === 0) {
-            console.warn("⚠️  No streams found, returning raw link");
+            // console.warn("⚠️  No streams found, returning raw link");
             streams.push({
                 quality: "direct",
                 url: link,
@@ -197,7 +197,7 @@ export async function hubcloudExtracter(
                 index === self.findIndex((s) => s.url === stream.url)
         );
 
-        console.log(`✅ Found ${uniqueStreams.length} stream(s)`);
+        // console.log(`✅ Found ${uniqueStreams.length} stream(s)`);
         return uniqueStreams;
     } catch (error: any) {
         console.error("❌ Hubcloud extraction error:", error.message);
