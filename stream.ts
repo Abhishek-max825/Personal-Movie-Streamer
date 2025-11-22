@@ -168,7 +168,8 @@ export async function getRedirectLinks(
 
     return blogLink || link;
   } catch (err) {
-    console.log("Error in getRedirectLinks", err);
+    // Silently ignore - old extraction method no longer used
+    // console.log("Error in getRedirectLinks", err);
     return link;
   }
 }
