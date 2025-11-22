@@ -192,15 +192,14 @@ async function handleMovie(
             return;
         }
 
-        success(`Found ${streams.length} stream(s)!\n`);
-        streams.forEach((stream: Stream, index: number) => {
-            console.log(
-                `${colors.yellow}[Stream ${index + 1}]${colors.reset} Quality: ${stream.quality
-                }`
-            );
-            log(`URL: ${stream.url}`, colors.green);
-            console.log();
-        });
+        success(`Found ${streams.length} stream(s)! Showing first stream:\n`);
+        // Only display the first stream (usually the working one)
+        const firstStream = streams[0];
+        console.log(
+            `${colors.yellow}[Stream 1]${colors.reset} Quality: ${firstStream.quality}`
+        );
+        log(`URL: ${firstStream.url}`, colors.green);
+        console.log();
 
         // Ask if user wants to test download
         const testDownload = readlineSync.keyInYN(
@@ -280,15 +279,14 @@ async function handleSeries(
             return;
         }
 
-        success(`Found ${streams.length} stream(s)!\n`);
-        streams.forEach((stream: Stream, index: number) => {
-            console.log(
-                `${colors.yellow}[Stream ${index + 1}]${colors.reset} Quality: ${stream.quality
-                }`
-            );
-            log(`URL: ${stream.url}`, colors.green);
-            console.log();
-        });
+        success(`Found ${streams.length} stream(s)! Showing first stream:\n`);
+        // Only display the first stream (usually the working one)
+        const firstStream = streams[0];
+        console.log(
+            `${colors.yellow}[Stream 1]${colors.reset} Quality: ${firstStream.quality}`
+        );
+        log(`URL: ${firstStream.url}`, colors.green);
+        console.log();
 
         // Ask if user wants to copy URL
         const testDownload = readlineSync.keyInYN(
