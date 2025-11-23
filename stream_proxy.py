@@ -210,8 +210,16 @@ HTML_TEMPLATE = """
                    button.type = 'button';
                    button.className = 'plyr__control';
                    button.role = 'menuitemradio';
+                   const langMap = {{
+                       'hin': 'Hindi', 'eng': 'English', 'kan': 'Kannada', 'tel': 'Telugu',
+                       'tam': 'Tamil', 'mal': 'Malayalam', 'spa': 'Spanish', 'fre': 'French',
+                       'ger': 'German', 'ita': 'Italian', 'jpn': 'Japanese', 'kor': 'Korean',
+                       'chi': 'Chinese', 'rus': 'Russian', 'und': 'Unknown'
+                   }};
+                   const langName = langMap[track.lang] || track.lang;
+                   const label = langName || track.name || `Audio ${{index + 1}}`;
                    button.innerHTML = `
-                       <span>${{track.name || `Audio ${{index + 1}}`}}</span>
+                       <span>${{label}}</span>
                    `;
                    
                    button.addEventListener('click', () => {{
@@ -297,10 +305,10 @@ HEADERS = {
     "Cache-Control": "no-cache",
 }
 
-def get_audio_track_count(source_url: str) -> int:
+def get_audio_tracks(source_url: str) -> List[dict]:
     """
-    Probes the source URL to count the number of audio tracks.
-    Returns 0 if probing fails.
+    Probes the source URL to find audio tracks and their metadata.
+    Returns a list of dicts: [{'index': 0, 'lang': 'eng', 'title': 'English'}, ...]
     """
     # Format headers for ffprobe/ffmpeg
     headers_str = "".join(f"{k}: {v}\\r\\n" for k, v in HEADERS.items())
@@ -310,7 +318,7 @@ def get_audio_track_count(source_url: str) -> int:
         "-v", "error",
         "-headers", headers_str,
         "-select_streams", "a",
-        "-show_entries", "stream=index",
+        "-show_entries", "stream=index,tags:stream_tags=language,title,handler_name",
         "-of", "json",
         source_url
     ]
@@ -318,13 +326,29 @@ def get_audio_track_count(source_url: str) -> int:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
         if result.returncode != 0:
             print(f"Warning: ffprobe failed: {result.stderr}")
-            return 1 # Default to 1 if probe fails but we want to try anyway
+            return [{"index": 0, "lang": "und", "title": "Unknown"}] # Fallback
         
         data = json.loads(result.stdout)
-        return len(data.get("streams", []))
+        streams = data.get("streams", [])
+        
+        tracks = []
+        for s in streams:
+            tags = s.get("tags", {})
+            # Try to get a meaningful name
+            lang = tags.get("language", "und")
+            title = tags.get("title") or tags.get("handler_name") or lang
+            
+            tracks.append({
+                "index": s.get("index"),
+                "lang": lang,
+                "title": title
+            })
+            
+        return tracks if tracks else [{"index": 0, "lang": "und", "title": "Unknown"}]
+
     except Exception as e:
         print(f"Warning: Could not probe source: {e}")
-        return 1
+        return [{"index": 0, "lang": "und", "title": "Unknown"}]
 
 
 def build_ffmpeg_command(
@@ -334,7 +358,7 @@ def build_ffmpeg_command(
     video_bitrate: str,
     audio_bitrate: str,
     preset: str,
-    audio_track_count: int,
+    audio_tracks: List[dict],
 ) -> List[str]:
     # Master playlist name (what the browser loads)
     master_playlist_name = "stream.m3u8"
@@ -361,12 +385,30 @@ def build_ffmpeg_command(
     # Map all detected audio tracks
     var_map_parts = ["v:0,agroup:audio,default:yes"]
     
-    if audio_track_count > 0:
-        for i in range(audio_track_count):
+    if audio_tracks:
+        for i, track in enumerate(audio_tracks):
             cmd.extend(["-map", f"0:a:{i}"])
-            # Add audio to the group. 
-            # We can try to set language metadata if we had it, but for now we rely on source metadata copying.
-            var_map_parts.append(f"a:{i},agroup:audio")
+            
+            # Set metadata for the stream
+            lang = track.get("lang", "und")
+            title = track.get("title", "")
+            
+            # Note: For HLS, setting language metadata on the stream is usually enough
+            # for the player to pick it up in the manifest.
+            cmd.extend([f"-metadata:s:a:{i}", f"language={lang}"])
+            
+            # Ensure unique NAME for HLS manifest (required by spec)
+            # Combine title and language, or just use language if title is generic/missing
+            base_name = title if title else f"Audio {i+1}"
+            unique_name = f"{base_name} - {lang}" if lang != "und" else f"{base_name} {i+1}"
+            
+            # Sanitize for ffmpeg argument
+            safe_name = unique_name.replace(",", "").replace(" ", "_").replace(":", "")
+            
+            if title:
+                cmd.extend([f"-metadata:s:a:{i}", f"title={unique_name}"])
+            
+            var_map_parts.append(f"a:{i},agroup:audio,language:{lang},name:{safe_name}")
     else:
         # Fallback
         cmd.extend(["-map", "0:a:0"])
@@ -511,8 +553,10 @@ async def run_proxy(args: argparse.Namespace) -> None:
 
         # Probe for audio tracks
         print("Probing source for audio tracks...")
-        audio_count = get_audio_track_count(args.url)
-        print(f"Found {audio_count} audio track(s).")
+        audio_tracks = get_audio_tracks(args.url)
+        print(f"Found {len(audio_tracks)} audio track(s):")
+        for t in audio_tracks:
+            print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
 
         cmd = build_ffmpeg_command(
             source_url=args.url,
@@ -521,9 +565,10 @@ async def run_proxy(args: argparse.Namespace) -> None:
             video_bitrate=args.video_bitrate,
             audio_bitrate=args.audio_bitrate,
             preset=args.preset,
-            audio_track_count=audio_count,
+            audio_tracks=audio_tracks,
         )
 
+        print(f"FFmpeg command: {' '.join(cmd)}")
         print("Launching ffmpeg to transcode into HLS...")
         try:
             ffmpeg_proc = await asyncio.create_subprocess_exec(
