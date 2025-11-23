@@ -351,10 +351,10 @@ def get_audio_tracks(source_url: str) -> List[dict]:
         return [{"index": 0, "lang": "und", "title": "Unknown"}]
 
 
-async def detect_gpu_encoder() -> tuple[str, str, str]:
+async def detect_gpu_encoder() -> tuple[str, str, str, List[str]]:
     """
-    Detects available hardware encoders.
-    Returns: (encoder_name, preset, extra_args)
+    Detects available hardware encoders and decoders.
+    Returns: (encoder_name, preset, extra_args, hw_accel_args)
     """
     print("Checking for GPU acceleration support...")
     
@@ -369,22 +369,25 @@ async def detect_gpu_encoder() -> tuple[str, str, str]:
         output = stdout.decode(errors="ignore")
         
         if "h264_nvenc" in output:
-            print("✓ NVIDIA GPU detected (h264_nvenc)")
-            return "h264_nvenc", "p1", "-rc cbr -2pass 0"
+            print("✓ NVIDIA GPU detected (h264_nvenc + cuda)")
+            # Use CUDA for both decoding and encoding
+            return "h264_nvenc", "p1", "-rc cbr -2pass 0", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
             
         if "h264_amf" in output:
-            print("✓ AMD GPU detected (h264_amf)")
-            return "h264_amf", "balanced", "-rc vbr_latency"
+            print("✓ AMD GPU detected (h264_amf + dxva2)")
+            # Use DXVA2 for decoding (common on Windows for AMD)
+            return "h264_amf", "balanced", "-rc vbr_latency", ["-hwaccel", "dxva2"]
             
         if "h264_qsv" in output:
             print("✓ Intel GPU detected (h264_qsv)")
-            return "h264_qsv", "balanced", "-global_quality 23"
+            # QSV decoding and encoding
+            return "h264_qsv", "balanced", "-global_quality 23", ["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"]
             
     except Exception as e:
         print(f"Warning: GPU detection failed ({e}), falling back to CPU.")
         
     print("! No GPU encoder detected, using CPU (libx264)")
-    return "libx264", "veryfast", "-tune zerolatency"
+    return "libx264", "veryfast", "-tune zerolatency", []
 
 
 def build_ffmpeg_command(
@@ -396,6 +399,7 @@ def build_ffmpeg_command(
     encoder: str,
     encoder_preset: str,
     encoder_opts: str,
+    hw_accel_args: List[str],
     audio_tracks: List[dict],
 ) -> List[str]:
     # Master playlist name (what the browser loads)
@@ -418,9 +422,9 @@ def build_ffmpeg_command(
         "-headers", headers_str,
     ]
 
-    # Add hardware acceleration args for QSV if needed
-    if encoder == "h264_qsv":
-        cmd.extend(["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"])
+    # Add hardware acceleration args (before input)
+    if hw_accel_args:
+        cmd.extend(hw_accel_args)
 
     cmd.extend([
         "-i", source_url,
@@ -617,7 +621,7 @@ async def run_proxy(args: argparse.Namespace) -> None:
             print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
 
         # Detect GPU encoder
-        encoder, encoder_preset, encoder_opts = await detect_gpu_encoder()
+        encoder, encoder_preset, encoder_opts, hw_accel_args = await detect_gpu_encoder()
         
         # Override preset if user provided one and we are on CPU, 
         # but for GPU we stick to optimized defaults unless we want to allow override.
@@ -635,6 +639,7 @@ async def run_proxy(args: argparse.Namespace) -> None:
             encoder=encoder,
             encoder_preset=encoder_preset,
             encoder_opts=encoder_opts,
+            hw_accel_args=hw_accel_args,
             audio_tracks=audio_tracks,
         )
 
