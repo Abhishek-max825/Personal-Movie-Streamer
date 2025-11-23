@@ -108,6 +108,7 @@ HTML_TEMPLATE = """
 
       <div class="info">
         <p>Source: <code>{source_url}</code></p>
+        {gpu_status}
       </div>
     </div>
 
@@ -295,7 +296,6 @@ HTML_TEMPLATE = """
 # Headers to mimic a browser and avoid 403 Forbidden
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Referer": "https://hdhub4u.guide/",
     "Accept": "*/*",
     "Connection": "keep-alive",
     "Sec-Fetch-Dest": "video",
@@ -311,7 +311,7 @@ def get_audio_tracks(source_url: str) -> List[dict]:
     Returns a list of dicts: [{'index': 0, 'lang': 'eng', 'title': 'English'}, ...]
     """
     # Format headers for ffprobe/ffmpeg
-    headers_str = "".join(f"{k}: {v}\\r\\n" for k, v in HEADERS.items())
+    headers_str = "".join(f"{k}: {v}\r\n" for k, v in HEADERS.items())
     
     cmd = [
         "ffprobe",
@@ -351,13 +351,51 @@ def get_audio_tracks(source_url: str) -> List[dict]:
         return [{"index": 0, "lang": "und", "title": "Unknown"}]
 
 
+async def detect_gpu_encoder() -> tuple[str, str, str]:
+    """
+    Detects available hardware encoders.
+    Returns: (encoder_name, preset, extra_args)
+    """
+    print("Checking for GPU acceleration support...")
+    
+    try:
+        # Check encoders available in the current ffmpeg build
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-hide_banner", "-encoders",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        stdout, _ = await proc.communicate()
+        output = stdout.decode(errors="ignore")
+        
+        if "h264_nvenc" in output:
+            print("✓ NVIDIA GPU detected (h264_nvenc)")
+            return "h264_nvenc", "p1", "-rc cbr -2pass 0"
+            
+        if "h264_amf" in output:
+            print("✓ AMD GPU detected (h264_amf)")
+            return "h264_amf", "balanced", "-rc vbr_latency"
+            
+        if "h264_qsv" in output:
+            print("✓ Intel GPU detected (h264_qsv)")
+            return "h264_qsv", "balanced", "-global_quality 23"
+            
+    except Exception as e:
+        print(f"Warning: GPU detection failed ({e}), falling back to CPU.")
+        
+    print("! No GPU encoder detected, using CPU (libx264)")
+    return "libx264", "veryfast", "-tune zerolatency"
+
+
 def build_ffmpeg_command(
     source_url: str,
     output_dir: Path,
     segment_duration: int,
     video_bitrate: str,
     audio_bitrate: str,
-    preset: str,
+    encoder: str,
+    encoder_preset: str,
+    encoder_opts: str,
     audio_tracks: List[dict],
 ) -> List[str]:
     # Master playlist name (what the browser loads)
@@ -371,16 +409,23 @@ def build_ffmpeg_command(
     segment_pattern = output_dir / "segment_%v_%05d.ts"
     
     # Format headers for ffmpeg
-    headers_str = "".join(f"{k}: {v}\\r\\n" for k, v in HEADERS.items())
+    headers_str = "".join(f"{k}: {v}\r\n" for k, v in HEADERS.items())
 
     cmd = [
         "ffmpeg",
         "-y",
         "-loglevel", "warning",
         "-headers", headers_str,
+    ]
+
+    # Add hardware acceleration args for QSV if needed
+    if encoder == "h264_qsv":
+        cmd.extend(["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"])
+
+    cmd.extend([
         "-i", source_url,
         "-map", "0:v:0", # Always map first video
-    ]
+    ])
 
     # Map all detected audio tracks
     var_map_parts = ["v:0,agroup:audio,default:yes"]
@@ -417,9 +462,15 @@ def build_ffmpeg_command(
     var_stream_map = " ".join(var_map_parts)
 
     cmd.extend([
-        "-c:v", "libx264",
-        "-preset", preset,
-        "-tune", "zerolatency",
+        "-c:v", encoder,
+        "-preset", encoder_preset,
+    ])
+
+    # Add encoder specific options
+    if encoder_opts:
+        cmd.extend(encoder_opts.split())
+        
+    cmd.extend([
         "-b:v", video_bitrate,
         
         "-c:a", "aac",
@@ -465,13 +516,21 @@ async def wait_for_playlist(playlist_path: Path, timeout: int) -> None:
     raise TimeoutError("Timed out waiting for HLS playlist to be generated")
 
 
-def create_app(hls_dir: Path, playlist_name: str, source_url: str) -> web.Application:
+def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bool) -> web.Application:
     app = web.Application()
     playlist_url = f"/hls/{playlist_name}"
+    
+    gpu_status_html = ""
+    if using_gpu:
+        gpu_status_html = '<p style="color: #4ade80; margin-top: 0.5rem; font-weight: bold;">🎬 GPU-accelerated streaming</p>'
 
     async def index(_: web.Request) -> web.Response:
         return web.Response(
-            text=HTML_TEMPLATE.format(source_url=source_url, playlist_url=playlist_url),
+            text=HTML_TEMPLATE.format(
+                source_url=source_url, 
+                playlist_url=playlist_url,
+                gpu_status=gpu_status_html
+            ),
             content_type="text/html",
         )
 
@@ -547,9 +606,8 @@ async def run_proxy(args: argparse.Namespace) -> None:
             except json.JSONDecodeError:
                 print("Warning: Invalid JSON in --headers, ignoring.")
         else:
-            # Default behavior: use hdhub4u.guide as it's the likely source
-            HEADERS["Referer"] = "https://hdhub4u.guide/"
-            print(f"Using default Referer: {HEADERS['Referer']}")
+            # Default behavior: no default referer for generic URLs
+            pass
 
         # Probe for audio tracks
         print("Probing source for audio tracks...")
@@ -558,13 +616,25 @@ async def run_proxy(args: argparse.Namespace) -> None:
         for t in audio_tracks:
             print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
 
+        # Detect GPU encoder
+        encoder, encoder_preset, encoder_opts = await detect_gpu_encoder()
+        
+        # Override preset if user provided one and we are on CPU, 
+        # but for GPU we stick to optimized defaults unless we want to allow override.
+        # The requirements say "Use p1 for NVENC", etc. so we respect the detection.
+        # However, if the user explicitly passed --preset, we might want to respect it for CPU.
+        if encoder == "libx264" and args.preset != "veryfast":
+             encoder_preset = args.preset
+
         cmd = build_ffmpeg_command(
             source_url=args.url,
             output_dir=temp_dir,
             segment_duration=args.segment_duration,
             video_bitrate=args.video_bitrate,
             audio_bitrate=args.audio_bitrate,
-            preset=args.preset,
+            encoder=encoder,
+            encoder_preset=encoder_preset,
+            encoder_opts=encoder_opts,
             audio_tracks=audio_tracks,
         )
 
@@ -611,7 +681,7 @@ async def run_proxy(args: argparse.Namespace) -> None:
         if not playlist_ready:
              raise TimeoutError(f"Timed out after {args.startup_timeout}s waiting for HLS playlist. Check your network connection or the URL.")
 
-        app = create_app(temp_dir, playlist_name, args.url)
+        app = create_app(temp_dir, playlist_name, args.url, using_gpu=(encoder != "libx264"))
         runner = web.AppRunner(app)
         await runner.setup()
         # Try to bind to the requested port, or find the next available one
