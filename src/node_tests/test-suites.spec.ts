@@ -60,8 +60,7 @@ describe("Movies Streaming Tests", () => {
         <html>
           <body class="page-body">
             <h1>Test Series Season 1</h1>
-            <strong>EPiSODE 1</strong>
-            <p><a href="https://example.com/ep1">Episode 1 Link</a></p>
+            <a href="https://example.com/ep1">EPiSODE 1</a>
           </body>
         </html>
       `;
@@ -76,7 +75,7 @@ describe("Movies Streaming Tests", () => {
             expect(result.title).toBe("Test Series Season 1");
             expect(result.type).toBe("series");
             expect(result.linkList.length).toBeGreaterThan(0);
-            expect(result.linkList[0].directLinks[0].title).toContain("EPiSODE 1");
+            expect(result.linkList[0].directLinks[0].title).toBe("EPISODE 1");
         });
     });
 
