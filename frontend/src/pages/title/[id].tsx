@@ -1,0 +1,122 @@
+import { useRouter } from 'next/router';
+import { useEffect, useState } from 'react';
+import Head from 'next/head';
+import { getMeta } from '@/services/apiClient';
+import type { Info } from '@/types/api';
+import { Play, Star, Calendar } from 'lucide-react';
+
+export default function TitleDetails() {
+    const router = useRouter();
+    const { id } = router.query; // id is the encoded link
+
+    const [meta, setMeta] = useState<Info | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (!id) return;
+
+        const fetchMeta = async () => {
+            try {
+                const link = decodeURIComponent(id as string);
+                const data = await getMeta(link);
+                setMeta(data);
+            } catch (err) {
+                setError('Failed to load details.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchMeta();
+    }, [id]);
+
+    const handlePlay = async (link: string, type: string) => {
+        router.push({
+            pathname: '/player',
+            query: { link: encodeURIComponent(link), type },
+        });
+    };
+
+    if (loading) return <div className="flex h-[50vh] items-center justify-center text-blue-500">Loading details...</div>;
+    if (error) return <div className="text-center text-red-400 mt-10">{error}</div>;
+    if (!meta) return null;
+
+    return (
+        <>
+            <Head>
+                <title>{meta.title} - StreamHub</title>
+            </Head>
+
+            <div className="relative -mt-8 mb-8 h-[40vh] w-full overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 to-transparent z-10" />
+                <img src={meta.image} alt="Backdrop" className="h-full w-full object-cover opacity-30 blur-sm" />
+            </div>
+
+            <div className="relative z-20 -mt-32 flex flex-col gap-8 md:flex-row">
+                <div className="shrink-0 mx-auto md:mx-0">
+                    <img
+                        src={meta.image}
+                        alt={meta.title}
+                        className="h-96 w-64 rounded-xl object-cover shadow-2xl ring-1 ring-white/10"
+                    />
+                </div>
+
+                <div className="flex-1 space-y-6">
+                    <div>
+                        <h1 className="text-4xl font-bold text-white">{meta.title}</h1>
+                        <div className="mt-2 flex items-center gap-4 text-sm text-slate-400">
+                            {meta.imdbId && (
+                                <span className="flex items-center gap-1 text-yellow-400">
+                                    <Star className="h-4 w-4 fill-current" /> IMDb
+                                </span>
+                            )}
+                            <span className="flex items-center gap-1">
+                                <Calendar className="h-4 w-4" /> {new Date().getFullYear()}
+                            </span>
+                            <span className="uppercase px-2 py-0.5 rounded bg-slate-800 text-xs font-bold tracking-wider">
+                                {meta.type}
+                            </span>
+                        </div>
+                    </div>
+
+                    <p className="text-lg leading-relaxed text-slate-300 max-w-3xl">
+                        {meta.synopsis || 'No synopsis available.'}
+                    </p>
+
+                    <div className="space-y-4">
+                        <h3 className="text-xl font-semibold text-white">Available Streams</h3>
+
+                        <div className="grid gap-4">
+                            {meta.linkList.map((group, idx) => (
+                                <div key={idx} className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+                                    <div className="mb-3 flex items-center justify-between">
+                                        <h4 className="font-medium text-slate-200">{group.title}</h4>
+                                        {group.quality && (
+                                            <span className="rounded bg-blue-500/10 px-2 py-1 text-xs font-bold text-blue-400">
+                                                {group.quality}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-2">
+                                        {group.directLinks.map((link, lIdx) => (
+                                            <button
+                                                key={lIdx}
+                                                onClick={() => handlePlay(link.link, meta.type)}
+                                                className="flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 transition-colors"
+                                            >
+                                                <Play className="h-4 w-4" />
+                                                {link.title || 'Watch'}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}

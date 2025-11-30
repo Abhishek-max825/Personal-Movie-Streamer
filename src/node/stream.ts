@@ -29,6 +29,15 @@ export async function getStream({
     }
   }
 
+  // Check if it's already a direct video URL
+  const videoExtensions = ['.mkv', '.mp4', '.avi', '.mov', '.flv', '.wmv', '.webm', '.m3u8'];
+  const isDirectVideo = videoExtensions.some(ext => link.toLowerCase().includes(ext));
+
+  if (isDirectVideo) {
+    console.log("🎬 Direct video URL detected, returning as-is...");
+    return [{ url: link, quality: "Direct", headers: {} }];
+  }
+
   let hubdriveLink = "";
   if (link.includes("hubdrive")) {
     const hubdriveRes = await axios.get(link, { headers, signal });

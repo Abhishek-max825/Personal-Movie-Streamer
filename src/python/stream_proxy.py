@@ -526,7 +526,15 @@ async def wait_for_playlist(playlist_path: Path, timeout: int) -> None:
 
 
 def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bool) -> web.Application:
-    app = web.Application()
+    @web.middleware
+    async def cors_middleware(request, handler):
+        response = await handler(request)
+        response.headers['Access-Control-Allow-Origin'] = '*'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+        return response
+
+    app = web.Application(middlewares=[cors_middleware])
     playlist_url = f"/hls/{playlist_name}"
     
     gpu_status_html = ""
