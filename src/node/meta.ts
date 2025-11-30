@@ -51,7 +51,7 @@ export const getMeta = async function ({
     const directLink: Link["directLinks"] = [];
 
     // direct link type
-    $('strong:contains("EPiSODE")').map((i, element) => {
+    $('strong:contains("EPiSODE")').map((i: number, element: any) => {
       const epTitle = $(element).parent().parent().text();
       const episodesLink =
         $(element)
@@ -73,7 +73,7 @@ export const getMeta = async function ({
     });
 
     if (directLink.length === 0) {
-      container.find('a:contains("EPiSODE")').map((i, element) => {
+      container.find('a:contains("EPiSODE")').map((i: number, element: any) => {
         const epTitle = $(element).text();
         const episodesLink = $(element).attr("href");
         if (episodesLink) {
@@ -95,7 +95,7 @@ export const getMeta = async function ({
         .find(
           'a:contains("480"),a:contains("720"),a:contains("1080"),a:contains("2160"),a:contains("4K")'
         )
-        .map((i, element) => {
+        .map((i: number, element: any) => {
           const quality =
             $(element)
               .text()

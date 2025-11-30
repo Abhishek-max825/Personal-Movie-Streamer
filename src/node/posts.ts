@@ -72,7 +72,7 @@ async function posts({
 
     $(".recent-movies")
       .children()
-      .map((i, element) => {
+      .map((i: number, element: any) => {
         const title = $(element).find("figure").find("img").attr("alt");
         const link = $(element).find("a").attr("href");
         const image = $(element).find("figure").find("img").attr("src");
