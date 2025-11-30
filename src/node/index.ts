@@ -1,5 +1,7 @@
 #!/usr/bin/env ts-node
 import readlineSync from "readline-sync";
+import { spawn } from "child_process";
+import path from "path";
 import { createProviderContext } from "./provider-context";
 import { getSearchPosts } from "./posts";
 import { getMeta } from "./meta";
@@ -209,6 +211,11 @@ async function handleMovie(
         if (testDownload) {
             success(`\n📋 Copy this URL:\n${streams[0].url}`);
         }
+
+        // Check for ZIP
+        if (firstStream.url.includes(".zip")) {
+            await handleZipStream(firstStream.url);
+        }
     } catch (err: any) {
         error(`Stream extraction failed: ${err.message}`);
     }
@@ -296,9 +303,88 @@ async function handleSeries(
         if (testDownload) {
             success(`\n📋 Copy this URL:\n${streams[0].url}`);
         }
+
+        // Check for ZIP
+        if (firstStream.url.includes(".zip")) {
+            await handleZipStream(firstStream.url);
+        }
     } catch (err: any) {
         error(`Stream extraction failed: ${err.message}`);
     }
+}
+
+async function handleZipStream(url: string) {
+    header("📦 ZIP Archive Detected");
+    info("Fetching file list from remote ZIP...");
+
+    const pythonScript = path.join(__dirname, "../python/zip_helper.py");
+
+    return new Promise<void>((resolve, reject) => {
+        const proc = spawn("python", [pythonScript, "list", "--url", url]);
+
+        let stdout = "";
+        let stderr = "";
+
+        proc.stdout.on("data", (data) => {
+            stdout += data.toString();
+        });
+
+        proc.stderr.on("data", (data) => {
+            stderr += data.toString();
+        });
+
+        proc.on("close", (code) => {
+            if (code !== 0) {
+                error(`Failed to list ZIP contents: ${stderr}`);
+                resolve();
+                return;
+            }
+
+            try {
+                const files = JSON.parse(stdout);
+                if (files.length === 0) {
+                    error("No video files found in ZIP!");
+                    resolve();
+                    return;
+                }
+
+                log("Files in archive:", colors.bright);
+                files.forEach((f: string, i: number) => {
+                    console.log(`${colors.yellow}[${i + 1}]${colors.reset} ${f}`);
+                });
+
+                const fileIndex = readlineSync.questionInt(
+                    `\n${colors.cyan}Select file to stream (1-${files.length}): ${colors.reset}`,
+                    { limit: (input: string) => Number(input) >= 1 && Number(input) <= files.length }
+                );
+
+                const selectedFile = files[fileIndex - 1];
+                info(`Selected: ${selectedFile}`);
+
+                // Start stream proxy
+                startStreamProxy(url, selectedFile);
+                resolve();
+
+            } catch (e) {
+                error("Failed to parse ZIP file list.");
+                console.error(e);
+                resolve();
+            }
+        });
+    });
+}
+
+function startStreamProxy(url: string, zipFile: string) {
+    header("🚀 Starting Stream Proxy");
+    const proxyScript = path.join(__dirname, "../python/stream_proxy.py");
+
+    const args = [proxyScript, "--url", url, "--zip-file", zipFile];
+
+    const proc = spawn("python", args, { stdio: "inherit" });
+
+    proc.on("close", (code) => {
+        log(`Proxy exited with code ${code}`, colors.yellow);
+    });
 }
 
 // Run the main function

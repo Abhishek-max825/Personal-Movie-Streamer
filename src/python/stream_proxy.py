@@ -421,8 +421,11 @@ def build_ffmpeg_command(
         "ffmpeg",
         "-y",
         "-loglevel", "warning",
-        "-headers", headers_str,
     ]
+
+    # Only add headers if input is HTTP(S)
+    if source_url.startswith("http"):
+        cmd.extend(["-headers", headers_str])
 
     # Add hardware acceleration args (before input)
     if hw_accel_args:
@@ -589,6 +592,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="JSON string of HTTP headers to use (overrides defaults)",
     )
+    parser.add_argument(
+        "--zip-file",
+        type=str,
+        default=None,
+        help="Filename inside the ZIP archive to stream",
+    )
     return parser.parse_args()
 
 
@@ -616,11 +625,15 @@ async def run_proxy(args: argparse.Namespace) -> None:
             pass
 
         # Probe for audio tracks
-        print("Probing source for audio tracks...")
-        audio_tracks = get_audio_tracks(args.url)
-        print(f"Found {len(audio_tracks)} audio track(s):")
-        for t in audio_tracks:
-            print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
+        audio_tracks = []
+        if not args.zip_file:
+            print("Probing source for audio tracks...")
+            audio_tracks = get_audio_tracks(args.url)
+            print(f"Found {len(audio_tracks)} audio track(s):")
+            for t in audio_tracks:
+                print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
+        else:
+            print("Streaming from ZIP, skipping audio probe (using default mapping).")
 
         # Detect GPU encoder
         encoder, encoder_preset, encoder_opts, hw_accel_args = await detect_gpu_encoder()
@@ -632,8 +645,12 @@ async def run_proxy(args: argparse.Namespace) -> None:
         if encoder == "libx264" and args.preset != "veryfast":
              encoder_preset = args.preset
 
+        ffmpeg_source = args.url
+        if args.zip_file:
+            ffmpeg_source = "pipe:0"
+
         cmd = build_ffmpeg_command(
-            source_url=args.url,
+            source_url=ffmpeg_source,
             output_dir=temp_dir,
             segment_duration=args.segment_duration,
             video_bitrate=args.video_bitrate,
@@ -647,16 +664,45 @@ async def run_proxy(args: argparse.Namespace) -> None:
 
         print(f"FFmpeg command: {' '.join(cmd)}")
         print("Launching ffmpeg to transcode into HLS...")
-        try:
-            ffmpeg_proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+
+        zip_proc = None
+        if args.zip_file:
+            # Launch zip_helper to stream to stdout using standard subprocess to get a pipeable file handle
+            zip_cmd = [
+                sys.executable, "src/python/zip_helper.py", "stream",
+                "--url", args.url,
+                "--file", args.zip_file
+            ]
+            print(f"Zip helper command: {' '.join(zip_cmd)}")
+            # Use subprocess.Popen to get a real file object for stdout
+            zip_proc = subprocess.Popen(
+                zip_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
             )
-        except FileNotFoundError as exc:
-            raise RuntimeError(
-                "ffmpeg binary not found. Install it and ensure it is available on PATH."
-            ) from exc
+            
+            try:
+                ffmpeg_proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdin=zip_proc.stdout,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    "ffmpeg binary not found. Install it and ensure it is available on PATH."
+                ) from exc
+        else:
+            try:
+                ffmpeg_proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    "ffmpeg binary not found. Install it and ensure it is available on PATH."
+                ) from exc
 
         log_tasks = [
             asyncio.create_task(pipe_stream(ffmpeg_proc.stdout, "ffmpeg")),
@@ -751,6 +797,15 @@ async def run_proxy(args: argparse.Namespace) -> None:
             except asyncio.TimeoutError:
                 ffmpeg_proc.kill()
                 await ffmpeg_proc.wait()
+        
+        if zip_proc:
+            if zip_proc.returncode is None:
+                zip_proc.terminate()
+                try:
+                    zip_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    zip_proc.kill()
+                    zip_proc.wait()
 
         for task in log_tasks:
             task.cancel()
