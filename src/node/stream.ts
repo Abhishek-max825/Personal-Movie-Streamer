@@ -22,9 +22,17 @@ export async function getStream({
   if (link.includes("hubcdn.fans") || link.includes("hubcloud")) {
     console.log("🔗 Direct hubcdn/hubcloud link, passing to extractor...");
     try {
-      return await hubcloudExtracter(link, signal);
+      const streams = await hubcloudExtracter(link, signal);
+      if (streams.length === 0) {
+        console.log("❌ Stream URL is invalid or unavailable");
+        throw new Error("Video file is no longer available. The content may have been deleted or is temporarily unavailable.");
+      }
+      return streams;
     } catch (error: any) {
       console.log("hd hub 4 getStream error: ", error);
+      if (error.message && error.message.includes("no longer available")) {
+        throw error;
+      }
       return [];
     }
   }
@@ -88,9 +96,17 @@ export async function getStream({
       /<META HTTP-EQUIV="refresh" content="0; url=([^"]+)">/i
     )?.[1] || hubdriveLink;
   try {
-    return await hubcloudExtracter(hubcloudLink, signal);
+    const streams = await hubcloudExtracter(hubcloudLink, signal);
+    if (streams.length === 0) {
+      console.log("❌ All stream URLs were invalid or unavailable");
+      throw new Error("Video file is no longer available. The content may have been deleted or is temporarily unavailable. Please try searching for another version or a different movie.");
+    }
+    return streams;
   } catch (error: any) {
     console.log("hd hub 4 getStream error: ", error);
+    if (error.message && error.message.includes("no longer available")) {
+      throw error;
+    }
     return [];
   }
 }

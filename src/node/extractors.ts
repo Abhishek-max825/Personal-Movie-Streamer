@@ -3,6 +3,66 @@ import * as cheerio from "cheerio";
 import { Stream } from "./types";
 
 /**
+ * Validates if a URL points to actual video content (not HTML error page)
+ * Returns true if valid video, false if deleted/unavailable
+ */
+async function validateStreamUrl(url: string): Promise<boolean> {
+    try {
+        const response = await axios.head(url, {
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": "https://hdhub4u.rehab/",
+            },
+            timeout: 10000,
+            maxRedirects: 5,
+        });
+
+        const contentType = response.headers["content-type"]?.toLowerCase() || "";
+
+        // Valid video content types
+        const validTypes = ["video/", "application/octet-stream", "application/x-mpegurl"];
+        const isValid = validTypes.some(type => contentType.includes(type));
+
+        if (!isValid) {
+            console.log(`⚠️  Invalid Content-Type for ${url.substring(0, 60)}: ${contentType}`);
+        }
+
+        return isValid;
+    } catch (error: any) {
+        console.log(`⚠️  Failed to validate URL ${url.substring(0, 60)}: ${error.message}`);
+        // If HEAD request fails, do a GET to check content
+        try {
+            const response = await axios.get(url, {
+                headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Referer": "https://hdhub4u.rehab/",
+                },
+                timeout: 10000,
+                maxContentLength: 5000, // Only fetch first 5KB
+            });
+
+            const contentType = response.headers["content-type"]?.toLowerCase() || "";
+            const validTypes = ["video/", "application/octet-stream", "application/x-mpegurl"];
+            const isValid = validTypes.some(type => contentType.includes(type));
+
+            // Also check if response contains error messages
+            if (contentType.includes("text/html")) {
+                const html = response.data.toString().toLowerCase();
+                if (html.includes("deleted") || html.includes("unavailable") || html.includes("not found")) {
+                    console.log(`❌ URL points to deleted/unavailable file: ${url.substring(0, 60)}`);
+                    return false;
+                }
+            }
+
+            return isValid;
+        } catch {
+            // If both requests fail, assume invalid
+            return false;
+        }
+    }
+}
+
+/**
  * Extracts video streams from hubcloud links
  * This handles the final step of extracting actual video URLs from hubcloud pages
  */
@@ -197,8 +257,27 @@ export async function hubcloudExtracter(
                 index === self.findIndex((s) => s.url === stream.url)
         );
 
-        // console.log(`✅ Found ${uniqueStreams.length} stream(s)`);
-        return uniqueStreams;
+        // Validate URLs to ensure they point to actual video content
+        console.log(`🔍 Validating ${uniqueStreams.length} extracted stream(s)...`);
+        const validatedStreams: Stream[] = [];
+
+        for (const stream of uniqueStreams) {
+            const isValid = await validateStreamUrl(stream.url);
+            if (isValid) {
+                validatedStreams.push(stream);
+                console.log(`✅ Valid stream: ${stream.quality} - ${stream.url.substring(0, 60)}...`);
+            } else {
+                console.log(`❌ Skipping invalid stream: ${stream.quality} - ${stream.url.substring(0, 60)}...`);
+            }
+        }
+
+        if (validatedStreams.length === 0) {
+            console.warn("⚠️  All extracted URLs were invalid (deleted/unavailable files)");
+        } else {
+            console.log(`✅ Found ${validatedStreams.length} valid stream(s)`);
+        }
+
+        return validatedStreams;
     } catch (error: any) {
         console.error("❌ Hubcloud extraction error:", error.message);
         return [];

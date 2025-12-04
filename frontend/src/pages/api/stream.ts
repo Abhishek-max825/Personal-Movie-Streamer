@@ -31,9 +31,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const streamUrl = streams[0].url;
         console.log('Extracted Stream URL:', streamUrl);
 
-        // Remove token parameter if present (tokens expire and cause issues)
-        const cleanUrl = streamUrl.split('?')[0];
-        console.log('Clean Stream URL:', cleanUrl);
+        // Use the full URL with token - don't strip query parameters
+        // Tokens are required for CDN access (e.g., cdn.gigabytes.live)
+        const cleanUrl = streamUrl;
+        console.log('Using Stream URL:', cleanUrl);
 
         // Check if it's a ZIP file
         const isZip = cleanUrl.toLowerCase().includes('.zip');
@@ -153,6 +154,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } catch (error: any) {
         console.error('Stream API Error:', error);
+
+        // Check if it's a "file unavailable" error from our validation
+        if (error.message && error.message.includes('no longer available')) {
+            return res.status(404).json({
+                error: 'Video Unavailable',
+                message: error.message
+            });
+        }
+
+        // Generic error
         res.status(500).json({ error: error.message || 'Internal Server Error' });
     }
 }
