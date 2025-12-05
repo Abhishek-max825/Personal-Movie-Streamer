@@ -244,9 +244,11 @@ export const VideoPlayer = ({ src, poster, autoPlay = false }: Props) => {
                 }}
                 options={{
                     controls: [
-                        'play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'captions', 'settings', 'pip', 'airplay', 'fullscreen'
+                        'play-large', 'play', 'progress', 'current-time', 'duration', 'mute', 'volume', 'captions', 'settings', 'pip', 'airplay', 'fullscreen'
                     ],
                     autoplay: false,
+                    invertTime: false,
+                    displayDuration: true,
                 }}
             />
         </div>

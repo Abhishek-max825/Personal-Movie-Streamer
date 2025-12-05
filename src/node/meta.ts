@@ -1,3 +1,4 @@
+import { extractSeries } from "./extractraction";
 import { Info, Link, ProviderContext } from "./types";
 
 const hdbHeaders = {
@@ -25,20 +26,33 @@ export const getMeta = async function ({
         .find('a[href*="imdb.com/title/tt"]:not([href*="imdb.com/title/tt/"])')
         .attr("href")
         ?.split("/")[4] || "";
-    let title = container.find("h1").first().text().trim();
-    if (!title) {
-      title = container.find("h2").first().text().trim();
-    }
+    let title = $("h1.page-title .material-text").text().trim();
     if (!title) {
       title = container.find(".entry-title").text().trim();
+    }
+    if (!title) {
+      title = container.find("h1").first().text().trim();
+    }
+    if (!title) {
+      title = container.find("h2").first().text().trim();
     }
     // Fallback to page title if still empty, cleaning up common suffixes
     if (!title) {
       title = $("title").text().replace("– HDHub4u", "").replace("Official", "").trim();
     }
-    const type = title.toLocaleLowerCase().includes("season")
-      ? "series"
-      : "movie";
+
+    console.log(`🔎 Debug: Detected Title: "${title}"`);
+
+    // Check both title and URL for series indicators
+    const isSeries = title.toLocaleLowerCase().includes("season") ||
+      link.toLocaleLowerCase().includes("season") ||
+      link.toLocaleLowerCase().includes("series") ||
+      title.toLocaleLowerCase().includes("series");
+
+    const type = isSeries ? "series" : "movie";
+
+    console.log(`🔎 Debug: Determined Type: "${type}"`);
+
     const synopsis = container
       .find('strong:contains("DESCRIPTION")')
       .parent()
@@ -46,6 +60,41 @@ export const getMeta = async function ({
       .replace("DESCRIPTION:", "");
     const image = container.find('img[decoding="async"]').attr("src") || "";
 
+    // Series Handling
+    if (type === "series") {
+      console.log("📺 Detected Series content, using season extractor...");
+      // Use container html to avoid sidebar/footer links
+      const seasons = extractSeries(container.html() || data);
+
+      const links: Link[] = [];
+
+      seasons.forEach(season => {
+        const seasonLinks: Link["directLinks"] = season.episodes.map(ep => ({
+          title: ep.title,
+          link: ep.link,
+          type: "series"
+        }));
+
+        if (seasonLinks.length > 0) {
+          links.push({
+            title: season.title,
+            directLinks: seasonLinks
+          });
+        }
+      });
+
+      return {
+        title,
+        synopsis,
+        image,
+        imdbId,
+        type,
+        linkList: links,
+        seasons
+      };
+    }
+
+    // Movie Handling (Legacy/Existing Logic)
     // Links
     const links: Link[] = [];
     const directLink: Link["directLinks"] = [];

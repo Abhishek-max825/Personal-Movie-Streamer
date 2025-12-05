@@ -25,6 +25,17 @@ export interface Info {
     imdbId: string;
     type: "movie" | "series";
     linkList: Link[];
+    seasons?: Season[];
+}
+
+export interface Episode {
+    title: string;
+    link: string;
+}
+
+export interface Season {
+    title: string;
+    episodes: Episode[];
 }
 
 export interface Stream {
