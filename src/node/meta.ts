@@ -1,4 +1,4 @@
-import { extractSeries } from "./extractraction";
+import { extractSeries } from "./extraction";
 import { Info, Link, ProviderContext } from "./types";
 
 const hdbHeaders = {
