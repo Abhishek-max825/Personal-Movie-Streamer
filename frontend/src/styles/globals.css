@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #0f172a;
-  --color-secondary: #1e293b;
-  --color-accent: #3b82f6;
+  --color-primary: #141414;
+  --color-secondary: #181818;
+  --color-accent: #E50914;
 
   --font-sans: 'Inter', system-ui, sans-serif;
 }
 
 body {
-  @apply bg-slate-950 text-slate-50 antialiased;
+  @apply bg-[#141414] text-white antialiased;
 }
 
 /* Custom Scrollbar */

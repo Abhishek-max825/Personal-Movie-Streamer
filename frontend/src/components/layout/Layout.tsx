@@ -8,7 +8,7 @@ export const Layout = ({ children }: Props) => {
     return (
         <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-blue-500/30">
             <Navbar />
-            <main className="container mx-auto px-4 py-8">
+            <main className="relative min-h-screen">
                 {children}
             </main>
             <footer className="border-t border-white/10 py-8 text-center text-sm text-slate-500">

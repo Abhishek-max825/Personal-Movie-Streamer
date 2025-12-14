@@ -72,7 +72,7 @@ export default function TitleDetails() {
                         <div className="mt-2 flex items-center gap-4 text-sm text-slate-400">
                             {meta.imdbId && (
                                 <span className="flex items-center gap-1 text-yellow-400">
-                                    <Star className="h-4 w-4 fill-current" /> IMDb
+                                    <Star className="h-4 w-4 fill-current text-[#E50914]" /> IMDb
                                 </span>
                             )}
                             <span className="flex items-center gap-1">
@@ -100,7 +100,7 @@ export default function TitleDetails() {
                                             <div className="mb-3 flex items-center justify-between">
                                                 <h4 className="font-medium text-slate-200">{group.title}</h4>
                                                 {group.quality && (
-                                                    <span className="rounded bg-blue-500/10 px-2 py-1 text-xs font-bold text-blue-400">
+                                                    <span className="rounded bg-[#E50914]/10 px-2 py-1 text-xs font-bold text-[#E50914]">
                                                         {group.quality}
                                                     </span>
                                                 )}
@@ -111,7 +111,7 @@ export default function TitleDetails() {
                                                     <button
                                                         key={lIdx}
                                                         onClick={() => handlePlay(link.link, meta.type)}
-                                                        className="flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 transition-colors"
+                                                        className="flex items-center gap-2 rounded-lg bg-[#E50914] px-4 py-2 text-sm font-medium text-white hover:bg-[#b00710] transition-colors"
                                                     >
                                                         <Play className="h-4 w-4" />
                                                         {link.title || 'Watch'}
@@ -143,7 +143,7 @@ function SeriesView({ seasons, onPlay }: { seasons: NonNullable<Info['seasons']>
                             key={season.title}
                             onClick={() => setSelectedSeason(season)}
                             className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${selectedSeason.title === season.title
-                                ? 'bg-blue-600 text-white'
+                                ? 'bg-[#E50914] text-white'
                                 : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
                                 }`}
                         >
@@ -162,9 +162,9 @@ function SeriesView({ seasons, onPlay }: { seasons: NonNullable<Info['seasons']>
                         <button
                             key={idx}
                             onClick={() => onPlay(episode.link)}
-                            className="group flex flex-col items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-left hover:border-blue-500/50 hover:bg-slate-800 transition-all"
+                            className="group flex flex-col items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-left hover:border-[#E50914]/50 hover:bg-slate-800 transition-all"
                         >
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-slate-400 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-slate-400 group-hover:bg-[#E50914] group-hover:text-white transition-colors">
                                 <Play className="h-3 w-3 ml-0.5" />
                             </div>
                             <span className="line-clamp-2 text-sm font-medium text-slate-200 group-hover:text-white">
