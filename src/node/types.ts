@@ -26,6 +26,7 @@ export interface Info {
     type: "movie" | "series";
     linkList: Link[];
     seasons?: Season[];
+    duration?: string;
 }
 
 export interface Episode {

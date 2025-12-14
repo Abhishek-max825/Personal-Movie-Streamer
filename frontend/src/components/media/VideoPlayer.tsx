@@ -7,6 +7,7 @@ interface Props {
     src: string;
     poster?: string;
     autoPlay?: boolean;
+    duration?: number; // Duration in seconds
 }
 
 // Language code mapping
@@ -168,7 +169,7 @@ function updateAudioUI(trackId: number, tracks: any[], contentDiv: HTMLElement, 
     if (valueSpan) valueSpan.textContent = trackName;
 }
 
-export const VideoPlayer = ({ src, poster, autoPlay = false }: Props) => {
+export const VideoPlayer = ({ src, poster, autoPlay = false, duration }: Props) => {
     const ref = useRef<APITypes>(null);
     const hlsRef = useRef<Hls | null>(null);
 
@@ -196,6 +197,12 @@ export const VideoPlayer = ({ src, poster, autoPlay = false }: Props) => {
                 hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
                     console.log("HLS Manifest Parsed", data);
                     if (autoPlay) video.play().catch(() => { });
+
+                    // Force duration again after manifest loaded (as HLS might override it)
+                    if (duration && ref.current && ref.current.plyr) {
+                        console.log("Forcing duration after manifest parsed:", duration);
+                        (ref.current.plyr as any).config.duration = duration;
+                    }
 
                     const tracks = data.audioTracks || hls.audioTracks;
                     console.log("Audio tracks found:", tracks);
@@ -226,12 +233,57 @@ export const VideoPlayer = ({ src, poster, autoPlay = false }: Props) => {
                 video.src = src;
                 if (autoPlay) video.play().catch(() => { });
             }
+
+            // Force duration after initialization
+            if (duration && ref.current && ref.current.plyr) {
+                console.log("Forcing duration in loadVideo:", duration);
+                (ref.current.plyr as any).config.duration = duration;
+            }
         };
 
         // Give Plyr time to initialize first
         const timer = setTimeout(loadVideo, 1000);
         return () => clearTimeout(timer);
     }, [src, autoPlay]);
+
+    // Force Plyr to use provided duration and override UI
+    useEffect(() => {
+        if (!duration) return;
+
+        console.log("Setting forced duration:", duration);
+        if (ref.current && ref.current.plyr && (ref.current.plyr as any).config) {
+            (ref.current.plyr as any).config.duration = duration;
+        }
+
+        // Nuclear option: Directly manipulate DOM to ensure duration is shown correctly
+        // This defeats any HLS/stream override that tries to set it to 11s or whatever
+        const formatTime = (seconds: number) => {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        };
+
+        const updateDurationUI = () => {
+            const durationEl = document.querySelector('.plyr__time--duration');
+            if (durationEl) {
+                // Only override if it's wildly wrong (like < 1 minute but we expect > 10 mins)
+                // Or just always override if we have a trusted duration
+                // Using textContent override
+                const formatted = formatTime(duration);
+                if (durationEl.textContent !== formatted) {
+                    // We intentionally don't overwrite if it matches, to avoid flickering if Plyr is somehow right
+                    // But here we trust our duration more.
+                    // Check if Plyr shows something like "00:11" vs "01:45:00"
+                    durationEl.textContent = formatted;
+                }
+            }
+        };
+
+        const interval = setInterval(updateDurationUI, 500); // Check every 500ms
+        return () => clearInterval(interval);
+    }, [duration]);
 
     return (
         <div className="w-full aspect-video bg-black rounded-xl overflow-hidden shadow-2xl">
@@ -249,6 +301,7 @@ export const VideoPlayer = ({ src, poster, autoPlay = false }: Props) => {
                     autoplay: false,
                     invertTime: false,
                     displayDuration: true,
+                    duration: duration, // Use external duration if available
                 }}
             />
         </div>

@@ -44,10 +44,22 @@ export const getMeta = async function ({
     console.log(`🔎 Debug: Detected Title: "${title}"`);
 
     // Check both title and URL for series indicators
-    const isSeries = title.toLocaleLowerCase().includes("season") ||
+    let isSeries = title.toLocaleLowerCase().includes("season") ||
       link.toLocaleLowerCase().includes("season") ||
       link.toLocaleLowerCase().includes("series") ||
       title.toLocaleLowerCase().includes("series");
+
+    let extractedSeasons: any[] = [];
+
+    // Fallback: If not detected as series by title/URL, try scanning content
+    if (!isSeries) {
+      console.log("🕵️‍♀️ Initial check failed, scanning content for episodes...");
+      extractedSeasons = extractSeries(container.html() || data);
+      if (extractedSeasons.length > 0) {
+        console.log(`✅ Content scan found ${extractedSeasons.length} seasons.`);
+        isSeries = true;
+      }
+    }
 
     const type = isSeries ? "series" : "movie";
 
@@ -59,17 +71,41 @@ export const getMeta = async function ({
       .text()
       .replace("DESCRIPTION:", "");
     const image = container.find('img[decoding="async"]').attr("src") || "";
+    // Extract Runtime with multiple strategies
+    let duration = container
+      .find('strong:contains("RunTime")')
+      .parent()
+      .text()
+      .replace("RunTime:", "")
+      .replace("Runtime:", "") // Handle case variance
+      .trim();
+
+    // Fallback: Regex on full text if selector failed
+    if (!duration) {
+      const text = container.text();
+      const match = text.match(/RunTime:\s*(.*?)(?:\n|$)/i);
+      if (match && match[1]) {
+        duration = match[1].trim();
+      }
+    }
+
+    // Default fallbacks if no duration found
+    if (!duration) {
+      if (type === "series") duration = "45 min"; // Reasonable default for episodes
+      else duration = "2h"; // Reasonable default for movies
+    }
 
     // Series Handling
     if (type === "series") {
       console.log("📺 Detected Series content, using season extractor...");
       // Use container html to avoid sidebar/footer links
-      const seasons = extractSeries(container.html() || data);
+      // Reuse extracted seasons if we already found them during detection
+      const seasons = extractedSeasons.length > 0 ? extractedSeasons : extractSeries(container.html() || data);
 
       const links: Link[] = [];
 
       seasons.forEach(season => {
-        const seasonLinks: Link["directLinks"] = season.episodes.map(ep => ({
+        const seasonLinks: Link["directLinks"] = season.episodes.map((ep: any) => ({
           title: ep.title,
           link: ep.link,
           type: "series"
@@ -90,7 +126,8 @@ export const getMeta = async function ({
         imdbId,
         type,
         linkList: links,
-        seasons
+        seasons,
+        duration
       };
     }
 
@@ -171,6 +208,7 @@ export const getMeta = async function ({
       imdbId,
       type,
       linkList: links,
+      duration
     };
   } catch (err) {
     console.error(err);

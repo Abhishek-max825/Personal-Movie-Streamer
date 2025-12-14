@@ -34,7 +34,11 @@ export default function TitleDetails() {
     const handlePlay = async (link: string, type: string) => {
         router.push({
             pathname: '/player',
-            query: { link: encodeURIComponent(link), type },
+            query: {
+                link: encodeURIComponent(link),
+                type,
+                duration: meta?.duration
+            },
         });
     };
 
@@ -139,8 +143,8 @@ function SeriesView({ seasons, onPlay }: { seasons: NonNullable<Info['seasons']>
                             key={season.title}
                             onClick={() => setSelectedSeason(season)}
                             className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${selectedSeason.title === season.title
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
                                 }`}
                         >
                             {season.title}

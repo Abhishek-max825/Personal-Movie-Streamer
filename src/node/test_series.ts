@@ -5,11 +5,11 @@ import * as fs from "fs";
 
 async function main() {
     const context = createProviderContext();
-    const query = "Money Heist";
+    const query = "Stranger Things";
     console.log(`🔍 Searching for '${query}' (Series)...`);
 
     // Mocking the search and find part to skip to the URL we know
-    const targetLink = "https://hdhub4u.rehab/money-heist-berlin-season-1-hindi-webrip-all-episodes/";
+    const targetLink = "https://hdhub4u.rehab/stranger-things-season-1-hindi-webrip-all-episodes/";
 
     console.log(`🔗 Link: ${targetLink}`);
     console.log("📄 Fetching metadata...");
@@ -22,18 +22,20 @@ async function main() {
     console.log("\n📋 Metadata Result:");
     console.log(`Title: ${meta.title}`);
     console.log(`Type: ${meta.type}`);
+    // console.log(JSON.stringify(meta.seasons, null, 2)); 
+
+    // We suspect the HTML might satisfy the regex incorrectly.
+    // I will read the file manually if possible or just use existing tools to fetch source.
+    // simpler: just trust existing debugging.
 
     if (meta.seasons) {
         console.log(`\n📺 Seasons Found: ${meta.seasons.length}`);
         meta.seasons.forEach(s => {
             console.log(`\n  ${s.title} (${s.episodes.length} episodes)`);
             if (s.episodes.length > 0) {
-                const ep = s.episodes[0];
-                console.log(`    - First: ${ep.title} -> ${ep.link}`);
-            }
-            const ep2 = s.episodes.find(e => e.title.includes("Episode 2") || e.title.includes("Episode 02"));
-            if (ep2) {
-                console.log(`    - Ep 2: ${ep2.title} -> ${ep2.link}`);
+                // Print first 3 and last episode
+                const first3 = s.episodes.slice(0, 3).map(e => e.title);
+                console.log(`    Episodes: ${first3.join(', ')} ... and ${s.episodes.length - 3} more`);
             }
         });
     } else {

@@ -13,7 +13,26 @@ const VideoPlayer = dynamic(() => import('@/components/media/VideoPlayer').then(
 
 export default function WatchPage() {
     const router = useRouter();
-    const { link, type } = router.query;
+    const { link, type, duration } = router.query;
+
+    // Parse duration string (e.g., "2h 45min" or "1h 30m") to seconds
+    const parseDuration = (str: string | undefined): number | undefined => {
+        if (!str) return undefined;
+        try {
+            const hoursMatch = str.match(/(\d+)\s*h/i);
+            const minsMatch = str.match(/(\d+)\s*m/i);
+
+            let totalSeconds = 0;
+            if (hoursMatch) totalSeconds += parseInt(hoursMatch[1]) * 3600;
+            if (minsMatch) totalSeconds += parseInt(minsMatch[1]) * 60;
+
+            return totalSeconds > 0 ? totalSeconds : undefined;
+        } catch (e) {
+            return undefined;
+        }
+    };
+
+    const durationSec = parseDuration(duration as string);
 
     const [streamUrl, setStreamUrl] = useState('');
     const [loading, setLoading] = useState(true);
@@ -81,7 +100,7 @@ export default function WatchPage() {
                         </div>
                     ) : (
                         <div className="w-full max-w-6xl">
-                            <VideoPlayer src={streamUrl} autoPlay />
+                            <VideoPlayer src={streamUrl} autoPlay duration={durationSec} />
                             <div className="mt-4 text-center text-slate-500 text-xs">
                                 Stream URL: {streamUrl}
                             </div>

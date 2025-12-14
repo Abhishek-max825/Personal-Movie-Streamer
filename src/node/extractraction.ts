@@ -33,6 +33,7 @@ export function extractSeries(html: string): Season[] {
 
         if (epMatch) {
             const epNum = epMatch[1];
+            console.log(`DEBUG: Matched Episode "${epNum}" in text: "${text.substring(0, 50)}..."`);
             const title = `Episode ${epNum}`;
 
             // Find links within this element
@@ -57,6 +58,26 @@ export function extractSeries(html: string): Season[] {
             // Second pass: any link
             if (!validLink && links.length > 0) {
                 validLink = links.first().attr('href') || null;
+            }
+
+            // Fallback: Check NEXT element if no links found in current
+            if (!validLink) {
+                const nextEl = $(el).next();
+                const nextLinks = nextEl.find('a');
+                if (nextLinks.length > 0) {
+                    // Check priority text in next element
+                    for (const pText of priorityTexts) {
+                        const found = nextLinks.filter((i, linkEl) => $(linkEl).text().trim().includes(pText)).first();
+                        if (found.length > 0) {
+                            validLink = found.attr('href') || null;
+                            if (validLink) break;
+                        }
+                    }
+                    // Fallback to first link of next element
+                    if (!validLink) {
+                        validLink = nextLinks.first().attr('href') || null;
+                    }
+                }
             }
 
             if (validLink) {
