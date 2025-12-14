@@ -1,6 +1,6 @@
 import { createProviderContext } from "./provider-context";
 import { getMeta } from "./meta";
-import { extractSeries } from "./extractraction";
+import { extractSeries } from "./extraction";
 import * as fs from "fs";
 
 async function main() {
