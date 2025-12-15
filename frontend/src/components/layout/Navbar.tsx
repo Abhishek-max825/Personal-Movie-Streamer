@@ -18,15 +18,15 @@ export const Navbar = () => {
     return (
         <nav className="fixed top-0 z-50 w-full bg-gradient-to-b from-black/80 to-transparent transition-all duration-300">
             <div className="container mx-auto flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-                <Link href="/" className="flex items-center gap-2">
+                <Link href="/home" className="flex items-center gap-2">
                     <span className="text-2xl font-bold uppercase tracking-wide text-[#E50914] drop-shadow-md">BBHC Theatre</span>
                 </Link>
 
                 <div className="flex items-center gap-6">
                     <div className="hidden md:flex items-center gap-4 text-sm font-medium text-gray-300">
-                        <Link href="/" className="hover:text-white transition-colors">Home</Link>
-                        <Link href="#" className="hover:text-white transition-colors">Series</Link>
-                        <Link href="#" className="hover:text-white transition-colors">Movies</Link>
+                        <Link href="/home" className="hover:text-white transition-colors">Home</Link>
+                        <Link href="/series" className="hover:text-white transition-colors">Series</Link>
+                        <Link href="/movies" className="hover:text-white transition-colors">Movies</Link>
                         <Link href="#" className="hover:text-white transition-colors">New & Popular</Link>
                     </div>
 

@@ -158,20 +158,22 @@ function SeriesView({ seasons, onPlay }: { seasons: NonNullable<Info['seasons']>
                     Episodes <span className="text-slate-500 text-sm font-normal">({selectedSeason.title})</span>
                 </h3>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                    {selectedSeason.episodes.map((episode, idx) => (
-                        <button
-                            key={idx}
-                            onClick={() => onPlay(episode.link)}
-                            className="group flex flex-col items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-left hover:border-[#E50914]/50 hover:bg-slate-800 transition-all"
-                        >
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-slate-400 group-hover:bg-[#E50914] group-hover:text-white transition-colors">
-                                <Play className="h-3 w-3 ml-0.5" />
-                            </div>
-                            <span className="line-clamp-2 text-sm font-medium text-slate-200 group-hover:text-white">
-                                {episode.title}
-                            </span>
-                        </button>
-                    ))}
+                    {selectedSeason.episodes
+                        .filter(ep => !ep.title.includes('1720'))
+                        .map((episode, idx) => (
+                            <button
+                                key={idx}
+                                onClick={() => onPlay(episode.link)}
+                                className="group flex flex-col items-start gap-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-left hover:border-[#E50914]/50 hover:bg-slate-800 transition-all"
+                            >
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-slate-400 group-hover:bg-[#E50914] group-hover:text-white transition-colors">
+                                    <Play className="h-3 w-3 ml-0.5" />
+                                </div>
+                                <span className="line-clamp-2 text-sm font-medium text-slate-200 group-hover:text-white">
+                                    {episode.title}
+                                </span>
+                            </button>
+                        ))}
                 </div>
             </div>
         </div>

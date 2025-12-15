@@ -1,68 +1,123 @@
-import { useState, useEffect } from 'react';
+import { motion, Variants } from 'framer-motion';
+import Link from 'next/link';
 import Head from 'next/head';
-import { searchContent } from '@/services/apiClient';
-import type { Post } from '@/types/api';
-import { Hero } from '@/components/layout/Hero';
-import { Row } from '@/components/layout/Row';
+import { ArrowRight } from 'lucide-react';
 
-export default function Home() {
-  const [heroMovie, setHeroMovie] = useState<Post | null>(null);
-  const [trending, setTrending] = useState<Post[]>([]);
-  const [actionMovies, setActionMovies] = useState<Post[]>([]);
-  const [scifiMovies, setScifiMovies] = useState<Post[]>([]);
-  const [animeMovies, setAnimeMovies] = useState<Post[]>([]);
+export default function Showcase() {
+  const text = "BBHC THEATRE";
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // Parallel fetching for different categories
-        const [trendData, actionData, scifiData, animeData] = await Promise.all([
-          searchContent('2024'),     // Simulate trending/new
-          searchContent('Action'),
-          searchContent('Sci-Fi'),
-          searchContent('Anime')
-        ]);
+  const containerVariants: Variants = {
+    hidden: { opacity: 0 },
+    visible: (i = 1) => ({
+      opacity: 1,
+      transition: { staggerChildren: 0.12, delayChildren: 0.5 }
+    })
+  };
 
-        if (trendData && trendData.length > 0) {
-          setHeroMovie(trendData[0]); // First item as Hero
-          setTrending(trendData.slice(1)); // Rest in trending row
-        }
-
-        if (actionData) setActionMovies(actionData);
-        if (scifiData) setScifiMovies(scifiData);
-        if (animeData) setAnimeMovies(animeData);
-
-      } catch (err) {
-        console.error("Failed to fetch movies", err);
+  const childVariants: Variants = {
+    visible: {
+      opacity: 1,
+      y: 0,
+      textShadow: "0px 0px 20px rgba(229, 9, 20, 0.8)",
+      transition: {
+        type: "spring",
+        damping: 12,
+        stiffness: 100
       }
-    };
-
-    fetchData();
-  }, []);
-
-  if (!heroMovie) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[#141414]">
-        <div className="h-12 w-12 animate-spin rounded-full border-4 border-t-[#E50914] border-r-transparent border-b-[#E50914] border-l-transparent"></div>
-      </div>
-    );
-  }
+    },
+    hidden: {
+      opacity: 0,
+      y: 20,
+      textShadow: "0px 0px 0px rgba(229, 9, 20, 0)"
+    }
+  };
 
   return (
     <>
       <Head>
-        <title>BBHC Theatre - Watch Movies & Series</title>
+        <title>Experience - BBHC Theatre</title>
       </Head>
+      <div className="relative min-h-screen w-full bg-black overflow-hidden flex flex-col items-center justify-center">
 
-      <div className="bg-[#141414] min-h-screen pb-20">
-        <Hero post={heroMovie} />
-
-        <div className="relative z-10 -mt-24 space-y-8 pl-4 lg:pl-10">
-          <Row title="Trending Now" movies={trending} />
-          <Row title="Action Thrillers" movies={actionMovies} />
-          <Row title="Sci-Fi & Fantasy" movies={scifiMovies} />
-          <Row title="Anime" movies={animeMovies} />
+        {/* Background Particles/Stars */}
+        <div className="absolute inset-0 z-0">
+          <div className="absolute h-full w-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900/50 via-black to-black"></div>
+          {[...Array(20)].map((_, i) => (
+            <motion.div
+              key={i}
+              className="absolute rounded-full bg-white opacity-20"
+              initial={{
+                x: Math.random() * 100 + "vw",
+                y: Math.random() * 100 + "vh",
+                scale: Math.random() * 0.5 + 0.5
+              }}
+              animate={{
+                y: [null, Math.random() * 100 + "vh"],
+                opacity: [0.2, 0.5, 0.2]
+              }}
+              transition={{
+                duration: Math.random() * 10 + 20,
+                repeat: Infinity,
+                ease: "linear"
+              }}
+              style={{
+                width: Math.random() * 3 + "px",
+                height: Math.random() * 3 + "px",
+              }}
+            />
+          ))}
         </div>
+
+        {/* Main Content */}
+        <div className="z-10 text-center px-4">
+          <motion.div
+            className="mb-8 overflow-hidden flex justify-center"
+            variants={containerVariants}
+            initial="hidden"
+            animate="visible"
+          >
+            {Array.from(text).map((letter, index) => (
+              <motion.span
+                key={index}
+                variants={childVariants}
+                className="text-6xl md:text-8xl lg:text-9xl font-black text-white tracking-widest inline-block"
+                style={{
+                  textShadow: "0 0 40px rgba(229, 9, 20, 0.5)",
+                  marginRight: letter === " " ? "1rem" : "0" // Add spacing for spaces
+                }}
+              >
+                {letter === " " ? "\u00A0" : letter}
+              </motion.span>
+            ))}
+          </motion.div>
+
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 2, duration: 1 }}
+            className="text-lg md:text-2xl text-gray-300 font-light tracking-[0.5em] uppercase mb-12"
+          >
+            Experience the Magic
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 2.5, duration: 0.5 }}
+          >
+            <Link
+              href="/home"
+              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-red-600/30 bg-red-600/10 px-8 py-4 text-lg font-semibold text-red-500 transition-all hover:border-red-600 hover:bg-red-600 hover:text-white"
+            >
+              <span>Enter StreamHub</span>
+              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+              <div className="absolute inset-0 -z-10 bg-gradient-to-r from-red-600/0 via-red-600/10 to-red-600/0 opacity-0 transition-opacity group-hover:opacity-100" />
+            </Link>
+          </motion.div>
+        </div>
+
+        {/* Cinematic Vignette */}
+        <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(circle_at_center,_transparent_0%,_black_120%)]" />
       </div>
     </>
   );

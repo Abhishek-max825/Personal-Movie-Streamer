@@ -2,6 +2,7 @@ import type { Post } from '@/types/api';
 import { MovieCard } from '@/components/media/MovieCard';
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 
 interface Props {
     title: string;
@@ -25,7 +26,13 @@ export const Row = ({ title, movies }: Props) => {
     if (movies.length === 0) return null;
 
     return (
-        <div className="py-8 space-y-4 group">
+        <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-100px" }}
+            transition={{ duration: 0.6 }}
+            className="py-8 space-y-4 group"
+        >
             <h2 className="px-4 text-2xl font-semibold text-white/90 hover:text-white transition-colors cursor-pointer">
                 {title}
             </h2>
@@ -57,6 +64,6 @@ export const Row = ({ title, movies }: Props) => {
                     <ChevronRight className="h-8 w-8 text-white" />
                 </button>
             </div>
-        </div>
+        </motion.div>
     );
 };

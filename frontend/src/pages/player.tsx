@@ -75,9 +75,11 @@ export default function WatchPage() {
 
             <div className="min-h-screen bg-black flex flex-col">
                 <div className="p-4">
-                    <Link href="/" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
-                        <ArrowLeft className="h-5 w-5" /> Back to Home
-                    </Link>
+                    <div className="p-4">
+                        <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
+                            <ArrowLeft className="h-5 w-5" /> Back
+                        </button>
+                    </div>
                 </div>
 
                 <div className="flex-1 flex items-center justify-center p-4">
