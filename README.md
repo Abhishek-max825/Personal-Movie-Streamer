@@ -1,78 +1,88 @@
 # 🎬 Movies Streaming
 
-A hybrid Node.js and Python application for streaming movies and series. This project allows you to search for content, extract streaming links, and play them directly or via a local proxy with support for range requests and transcoding.
+A comprehensive media streaming solution featuring a **Modern Next.js Web Interface**, a **robust Node.js CLI**, and a **Python-based Streaming Proxy**. This project allows you to search for movies/series, extract high-quality streaming links, and play them directly in your browser or via a media player, supporting features like cloud transcoding, range requests, and ZIP archive streaming.
 
 ## ✨ Features
 
--   **Hybrid Architecture**: Combines Node.js for scraping/CLI and Python for robust stream handling.
--   **Interactive CLI**: Easy-to-use terminal interface for searching and selecting content.
--   **Streaming Proxy**: Local Python proxy server that handles:
-    -   Cloudflare bypass headers.
-    -   HLS/m3u8 stream handling.
-    -   Transcoding support.
-    -   Range requests for seeking.
--   **ZIP Archive Support**: capable of streaming individual files directly from remote ZIP archives without full downloads.
--   **Docker Support**: Fully containerized environment for easy deployment.
+- **Modern Web UI**: A Netflix-inspired, responsive web application built with [Next.js](https://nextjs.org/).
+- **Hybrid Architecture**: Combines the I/O speed of Node.js for scraping with the processing power of Python for stream handling.
+- **Interactive CLI**: A terminal-based interface for quick searching and streaming without a browser.
+- **Universal Streaming Proxy**: A local Python proxy that handles:
+    - **Bypassing Headers**: Handles `Referer`, `User-Agent`, and Cookie-based protections.
+    - **HLS/m3u8 Support**: Transcodes and proxies streams for compatibility.
+    - **ZIP Streaming**: Streams individual files directly from remote ZIP archives without downloading the entire archive.
+    - **GPU Acceleration**: Supports NVENC (NVIDIA), QSV (Intel), and AMF (AMD) for transcoding.
+- **Docker Support**: Ready-to-deploy Docker container setup.
 
 ## ✅ Prerequisites
 
-Before you begin, ensure you have the following installed:
+Ensure you have the following installed:
 
-1.  **Node.js** (v16 or higher)
-2.  **Python** (v3.10 or higher)
+1.  **Node.js**: v18 or higher (Required for Next.js Frontend).
+2.  **Python**: v3.10 or higher.
 3.  **FFmpeg**:
     *   **Windows**: Download from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), extract, and add the `bin` folder to your System PATH.
     *   **Linux/Mac**: Install via package manager (e.g., `sudo apt install ffmpeg` or `brew install ffmpeg`).
-    *   **Verification**: Run `ffmpeg -version` in your terminal. If it fails, the application **will not work**.
+    *   **Verification**: Run `ffmpeg -version`. If this fails, the app **will not work**.
 
 ## 🚀 Installation
 
-1.  **Install Node.js Dependencies**:
-    ```bash
-    npm install
-    ```
+### 1. Backend & CLI Setup (Root)
+Install the core dependencies for the CLI and Python proxy.
 
-2.  **Install Python Dependencies**:
-    ```bash
-    pip install -r requirements.txt
-    ```
+```bash
+# Install Node.js dependencies
+npm install
 
-3.  **Build the Project**:
-    ```bash
-    npm run build
-    ```
+# Install Python dependencies
+pip install -r requirements.txt
+
+# Build the TypeScript backend
+npm run build
+```
+
+### 2. Frontend Setup (Web UI)
+Install the dependencies for the web application.
+
+```bash
+cd frontend
+npm install
+# Return to root
+cd ..
+```
 
 ## 🎮 Running the Application
 
-### Interactive CLI (Recommended)
-The easiest way to use the app is via the interactive Command Line Interface (CLI).
+You can run the application in two modes: as a modern **Web App** or as a **CLI tool**.
+
+### Option 1: Modern Web Application (Recommended)
+The web interface provides a rich visual experience with search, trending lists, and an integrated video player.
+
+```bash
+cd frontend
+npm run dev
+```
+
+*   Open [http://localhost:3000](http://localhost:3000) in your browser.
+*   **Search** for movies or series.
+*   **Click** to view details and available qualities.
+*   **Play** directly in the browser.
+
+### Option 2: Interactive CLI
+A fast, keyboard-driven interface for quick access.
 
 ```bash
 npm start
 ```
 
-**How to use:**
-1.  **Search**: Enter the name of a movie or series (e.g., "Money Heist").
-2.  **Select**: Choose a result from the list by entering its number.
-3.  **Quality/Season**:
-    *   For **Movies**: Select the desired quality.
-    *   For **Series**: Select the Season/Group, then the Episode.
-4.  **Stream**: The app will automatically start the streaming proxy and give you a local URL (e.g., `http://127.0.0.1:8000/`).
-5.  **Watch**: Open the provided URL in your web browser.
-
-### 📦 ZIP Archive Support
-Some series are hosted as ZIP archives containing multiple episodes. The app handles this automatically!
-
-1.  If you select a result that is a ZIP file, the app will fetch the file list.
-2.  You will see a list of video files (e.g., `.mkv`, `.mp4`) inside the ZIP.
-3.  Select the episode you want to watch.
-4.  The app will stream **only that specific file** from the remote ZIP without downloading the whole archive.
+*   Follow the on-screen prompts to search and select content.
+*   The CLI will automatically launch the streaming proxy and provide a playback URL.
 
 ---
 
-## 🛠️ Manual Usage (Advanced)
+## 🛠️ Manual Usage (Advanced Proxy)
 
-You can run the streaming proxy directly using Python if you already have a media URL.
+You can run the Python streaming proxy independently if you already have a media URL.
 
 ### Standard Stream
 ```bash
@@ -82,55 +92,45 @@ python src/python/stream_proxy.py --url "https://example.com/video.mp4"
 ### Streaming from a ZIP Archive
 To stream a specific file from a remote ZIP:
 
-1.  **List files in the ZIP**:
+1.  **List files**:
     ```bash
-    python src/python/zip_helper.py list --url "https://example.com/series.zip"
+    python src/python/zip_helper.py list --url "https://remote.com/series.zip"
     ```
-
-2.  **Stream a specific file**:
-    Copy the filename from the list above and run:
+2.  **Stream file**:
     ```bash
-    python src/python/stream_proxy.py --url "https://example.com/series.zip" --zip-file "path/to/episode.mkv"
+    python src/python/stream_proxy.py --url "https://remote.com/series.zip" --zip-file "episode_1.mkv"
     ```
 
 ### Proxy Arguments
 | Argument | Description | Default |
 | :--- | :--- | :--- |
-| `--url` | **Required**. The remote media URL. | - |
-| `--zip-file` | Path to a file inside the ZIP (if URL is a ZIP). | `None` |
-| `--port` | Port to run the proxy on. | `8000` |
-| `--host` | Host interface to bind to. | `127.0.0.1` |
-| `--video-bitrate` | Target video bitrate for transcoding. | `3500k` |
-| `--audio-bitrate` | Target audio bitrate. | `160k` |
-| `--headers` | JSON string of custom HTTP headers. | `None` |
+| `--url` | **Required**. Remote media URL. | - |
+| `--zip-file` | Internal filename (if URL is a ZIP). | `None` |
+| `--port` | Proxy port. | `8000` |
+| `--video-bitrate` | Target video bitrate. | `3500k` |
+| `--headers` | JSON string of custom headers. | `None` |
 
 ---
 
 ## 📂 Project Structure
 
-- `src/node/`: TypeScript application code (scraper, CLI interactions).
-- `src/python/`: Python helper scripts (stream proxy, probing, zip handling).
-- `tools/`: Utility scripts.
-- `docker/`: Docker configuration files.
+- **`frontend/`**: Next.js Web Application.
+- **`src/node/`**: TypeScript backend logic (scrapers, CLI).
+- **`src/python/`**: Python helper scripts (stream proxy, transcoding).
+- **`tools/`**: Utility scripts.
+- **`docker/`**: Container configuration.
 
 ## 🐳 Docker Usage
 
-You can also run the application in a Docker container.
+Run the entire stack in a container:
 
-1.  **Navigate to the docker directory**:
-    ```bash
-    cd docker
-    ```
-
-2.  **Build and Run**:
-    ```bash
-    docker-compose up --build
-    ```
-
-*Note: GPU acceleration in Docker requires the NVIDIA Container Toolkit and specific configuration.*
+```bash
+cd docker
+docker-compose up --build
+```
 
 ## ❓ Troubleshooting
 
-*   **`ffmpeg binary not found`**: Ensure FFmpeg is installed and added to your system's PATH. Restart your terminal after installing.
-*   **`Port 8000 is busy`**: The app will automatically try the next available port (8001, 8002, etc.).
-*   **`403 Forbidden`**: The source URL might have expired or requires specific headers. The CLI tries to handle this, but some links may just be dead.
+*   **`ffmpeg not found`**: Add FFmpeg `bin` folder to your System PATH.
+*   **`Port 8000 busy`**: The app will automatically try the next available port.
+*   **`Proxy failed to start`**: Check the console output for Python errors. Ensure `pip install -r requirements.txt` was run.
