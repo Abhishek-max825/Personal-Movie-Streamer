@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { searchContent } from '@/services/apiClient';
+import { searchContent, getMeta } from '@/services/apiClient';
 import type { Post } from '@/types/api';
 import { Hero } from '@/components/layout/Hero';
 import { Row } from '@/components/layout/Row';
 
 export default function Home() {
   const [heroMovie, setHeroMovie] = useState<Post | null>(null);
+  const [heroDescription, setHeroDescription] = useState<string>("");
   const [trending, setTrending] = useState<Post[]>([]);
   const [actionMovies, setActionMovies] = useState<Post[]>([]);
   const [scifiMovies, setScifiMovies] = useState<Post[]>([]);
@@ -29,8 +30,14 @@ export default function Home() {
         ]);
 
         if (trendData && trendData.length > 0) {
-          setHeroMovie(trendData[0]); // First item as Hero
+          const hero = trendData[0];
+          setHeroMovie(hero); // First item as Hero
           setTrending(trendData.slice(1)); // Rest in trending row
+
+          // Fetch details for the hero movie
+          getMeta(hero.link).then(info => {
+            if (info.synopsis) setHeroDescription(info.synopsis);
+          }).catch(e => console.error("Hero meta fetch failed", e));
         }
 
         if (actionData) setActionMovies(actionData);
@@ -78,7 +85,7 @@ export default function Home() {
       </Head>
 
       <div className="bg-[#141414] min-h-screen pb-20">
-        <Hero post={heroMovie} />
+        <Hero post={heroMovie} description={heroDescription} />
 
         <div className="relative z-10 -mt-24 space-y-8 pl-4 lg:pl-10">
           <Row title="Trending Now" movies={trending} />

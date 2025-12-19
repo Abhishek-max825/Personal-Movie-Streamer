@@ -65,11 +65,27 @@ export const getMeta = async function ({
 
     console.log(`🔎 Debug: Determined Type: "${type}"`);
 
-    const synopsis = container
-      .find('strong:contains("DESCRIPTION")')
-      .parent()
-      .text()
-      .replace("DESCRIPTION:", "");
+    // Synopsis Extraction Strategy
+    let synopsis = $('meta[property="og:description"]').attr("content") ||
+      $('meta[name="description"]').attr("content") ||
+      "";
+
+    if (!synopsis) {
+      synopsis = container
+        .find('strong:contains("DESCRIPTION"), strong:contains("SYNOPSIS"), strong:contains("PLOT")')
+        .parent()
+        .text()
+        .replace(/DESCRIPTION:|SYNOPSIS:|PLOT:/i, "")
+        .trim();
+    }
+
+    // Fallback: Check if description is in a paragraph following a specific header
+    if (!synopsis) {
+      synopsis = container.find("h3:contains('Storyline')").next("p").text().trim();
+    }
+
+    // Clean up
+    synopsis = synopsis.trim();
     const image = container.find('img[decoding="async"]').attr("src") || "";
     // Extract Runtime with multiple strategies
     let duration = container

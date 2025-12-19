@@ -8,7 +8,29 @@ from typing import List
 import json
 import subprocess
 
+import time
+
 from aiohttp import web
+
+# Global idle timeout manager
+class IdleTimeout:
+    def __init__(self, timeout_seconds: int, stop_event: asyncio.Event):
+        self.timeout_seconds = timeout_seconds
+        self.stop_event = stop_event
+        self.last_activity = time.time()
+        self._task = None
+
+    def update(self):
+        self.last_activity = time.time()
+
+    async def start(self):
+        print(f"Stats: Idle timeout set to {self.timeout_seconds}s")
+        while not self.stop_event.is_set():
+            if time.time() - self.last_activity > self.timeout_seconds:
+                print(f"⚠️ Idle timeout reached ({self.timeout_seconds}s), shutting down...")
+                self.stop_event.set()
+                break
+            await asyncio.sleep(5)
 
 # HTML Template with robust Audio Selector injection
 HTML_TEMPLATE = """
@@ -525,7 +547,7 @@ async def wait_for_playlist(playlist_path: Path, timeout: int) -> None:
     raise TimeoutError("Timed out waiting for HLS playlist to be generated")
 
 
-def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bool) -> web.Application:
+def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bool, idle_manager: IdleTimeout) -> web.Application:
     @web.middleware
     async def cors_middleware(request, handler):
         response = await handler(request)
@@ -534,7 +556,12 @@ def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bo
         response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
         return response
 
-    app = web.Application(middlewares=[cors_middleware])
+    @web.middleware
+    async def idle_middleware(request, handler):
+        idle_manager.update()
+        return await handler(request)
+
+    app = web.Application(middlewares=[cors_middleware, idle_middleware])
     playlist_url = f"/hls/{playlist_name}"
     
     gpu_status_html = ""
@@ -605,6 +632,12 @@ def parse_args() -> argparse.Namespace:
         type=str,
         default=None,
         help="Filename inside the ZIP archive to stream",
+    )
+    parser.add_argument(
+        "--idle-timeout",
+        type=int,
+        default=300, # 5 minutes default
+        help="Seconds of inactivity before shutting down",
     )
     return parser.parse_args()
 
@@ -742,7 +775,10 @@ async def run_proxy(args: argparse.Namespace) -> None:
         if not playlist_ready:
              raise TimeoutError(f"Timed out after {args.startup_timeout}s waiting for HLS playlist. Check your network connection or the URL.")
 
-        app = create_app(temp_dir, playlist_name, args.url, using_gpu=(encoder != "libx264"))
+        stop_event = asyncio.Event()
+        idle_manager = IdleTimeout(args.idle_timeout, stop_event)
+        
+        app = create_app(temp_dir, playlist_name, args.url, using_gpu=(encoder != "libx264"), idle_manager=idle_manager)
         runner = web.AppRunner(app)
         await runner.setup()
         # Try to bind to the requested port, or find the next available one
@@ -773,9 +809,21 @@ async def run_proxy(args: argparse.Namespace) -> None:
         print(f"Remote source : {args.url}")
         print(f"Browser player : http://{display_host}:{args.port}/")
         print(f"Raw playlist   : http://{display_host}:{args.port}/hls/{playlist_name}")
+        
+        # KEY CHANGE: Machine-readable output for the parent process
+        print(json.dumps({
+            "event": "bound",
+            "port": args.port,
+            "url": f"http://{display_host}:{args.port}/",
+            "hls": f"http://{display_host}:{args.port}/hls/{playlist_name}"
+        }), flush=True)
+
         print("Press Ctrl+C to stop.")
 
-        stop_event = asyncio.Event()
+        # stop_event is created earlier now
+        
+        # Start idle monitor
+        asyncio.create_task(idle_manager.start())
 
         async def monitor_ffmpeg() -> None:
             if ffmpeg_proc is None:

@@ -65,86 +65,83 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             }
         }
 
-        // Use fixed port and poll health endpoint
-        const proxyPort = 8000;
-
-        // Kill any existing process on port 8000 to prevent conflicts
-        try {
-            console.log(`Killing process on port ${proxyPort}...`);
-            // Windows-specific command to find and kill process on port
-            const findCommand = `netstat -ano | findstr :${proxyPort}`;
-            const { execSync } = require('child_process');
-
-            try {
-                const output = execSync(findCommand).toString();
-                const lines = output.split('\n');
-                for (const line of lines) {
-                    if (line.includes('LISTENING')) {
-                        const parts = line.trim().split(/\s+/);
-                        const pid = parts[parts.length - 1];
-                        if (pid) {
-                            console.log(`Killing PID ${pid} on port ${proxyPort}`);
-                            execSync(`taskkill /PID ${pid} /F`);
-                        }
-                    }
-                }
-            } catch (e) {
-                // Ignore error if no process found
-            }
-        } catch (killError) {
-            console.error('Error killing process:', killError);
-        }
-
+        // Dynamic Port Allocation handling
         const proxyScript = path.resolve(process.cwd(), '../src/python/stream_proxy.py');
-        const spawnArgs: string[] = [proxyScript, '--url', cleanUrl, '--port', proxyPort.toString()];
+        // Start from port 8000, the python script will automatically increment if busy
+        const basePort = 8000;
+        const spawnArgs: string[] = [proxyScript, '--url', cleanUrl, '--port', basePort.toString()];
 
         if (isZip && zipFile) {
             spawnArgs.push('--zip-file', zipFile);
         }
 
         console.log('Starting proxy with args:', spawnArgs);
+        // Detached: false ensures the python process is NOT independent, but we want it to persist?
+        // Actually, for multi-user, we want it to persist BUT be managed by idle timeout.
         const pythonProcess = spawn('python', spawnArgs);
 
-        pythonProcess.stdout.on('data', (data) => {
-            console.log('[Proxy Stdout]:', data.toString());
-        });
-
-        pythonProcess.stderr.on('data', (data) => {
-            console.error('[Proxy Stderr]:', data.toString());
-        });
-
-        pythonProcess.on('error', (err) => {
-            console.error('[Proxy Spawn Error]:', err);
-        });
-
-        // Poll health endpoint
-        const healthUrl = `http://localhost:${proxyPort}/health`;
+        let proxyPort = 0;
         let isReady = false;
-        const maxAttempts = 60;
 
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-            await new Promise(resolve => setTimeout(resolve, 1000));
+        // Promise to wait for the "bound" event
+        const startupPromise = new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => {
+                reject(new Error('Proxy startup timed out (60s)'));
+            }, 60000);
 
-            try {
-                const response = await fetch(healthUrl);
-                if (response.ok) {
-                    const data = await response.json();
-                    console.log(`[Proxy] Health check passed:`, data);
-                    isReady = true;
-                    break;
+            pythonProcess.stdout.on('data', (data) => {
+                const lines = data.toString().split('\n');
+                for (const line of lines) {
+                    console.log('[Proxy Stdout]:', line);
+                    try {
+                        if (line.trim().startsWith('{')) {
+                            const event = JSON.parse(line.trim());
+                            if (event.event === 'bound') {
+                                proxyPort = event.port;
+                                console.log(`✅ Proxy bound to dynamic port: ${proxyPort}`);
+                                clearTimeout(timeout);
+                                isReady = true;
+                                resolve();
+                            }
+                        }
+                    } catch (e) {
+                        // Ignore non-JSON lines
+                    }
                 }
-            } catch (error) {
-                if (attempt % 5 === 0) {
-                    console.log(`[Proxy] Still waiting... (${attempt}s)`);
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+                console.error('[Proxy Stderr]:', data.toString());
+            });
+
+            pythonProcess.on('error', (err) => {
+                clearTimeout(timeout);
+                reject(err);
+            });
+
+            pythonProcess.on('exit', (code) => {
+                if (!isReady) {
+                    clearTimeout(timeout);
+                    reject(new Error(`Proxy exited early with code ${code}`));
                 }
-            }
+            });
+        });
+
+        await startupPromise;
+
+        // Unref to allow the Node.js process to not hang waiting for this child
+        // (Though in a serverless function, this might be tricky, but for a long-running server it's fine)
+        pythonProcess.unref();
+
+        if (!proxyPort) {
+            throw new Error('Failed to capture proxy port');
         }
 
         if (!isReady) {
             throw new Error('Proxy failed to start within 60 seconds');
         }
 
-        pythonProcess.unref();
+
 
         res.status(200).json({
             streamUrl,

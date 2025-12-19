@@ -27,7 +27,7 @@ export const Navbar = () => {
                         <Link href="/home" className="hover:text-white transition-colors">Home</Link>
                         <Link href="/series" className="hover:text-white transition-colors">Series</Link>
                         <Link href="/movies" className="hover:text-white transition-colors">Movies</Link>
-                        <Link href="#" className="hover:text-white transition-colors">New & Popular</Link>
+
                     </div>
 
                     <div className="flex items-center gap-4">

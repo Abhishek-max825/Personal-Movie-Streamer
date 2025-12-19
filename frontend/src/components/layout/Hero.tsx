@@ -5,9 +5,10 @@ import { motion } from 'framer-motion';
 
 interface Props {
     post: Post;
+    description?: string;
 }
 
-export const Hero = ({ post }: Props) => {
+export const Hero = ({ post, description }: Props) => {
     const id = encodeURIComponent(post.link);
 
     // Helper to clean up the title
@@ -37,7 +38,7 @@ export const Hero = ({ post }: Props) => {
                 </motion.div>
                 {/* Gradients */}
                 <div className="absolute inset-0 bg-gradient-to-r from-black via-black/40 to-transparent" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-transparent bottom-0 h-64" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-[#141414]/20 to-transparent bottom-0 h-[50vh]" />
             </div>
 
             {/* Content */}
@@ -47,7 +48,7 @@ export const Hero = ({ post }: Props) => {
                         initial={{ y: 20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         transition={{ delay: 0.2, duration: 0.8 }}
-                        className="text-4xl md:text-6xl lg:text-7xl font-black text-white shadow-black drop-shadow-2xl leading-tight tracking-tight line-clamp-2"
+                        className="text-4xl md:text-5xl lg:text-6xl font-black text-white shadow-black drop-shadow-2xl leading-tight tracking-tight line-clamp-2"
                     >
                         {displayTitle}
                     </motion.h1>
@@ -57,8 +58,7 @@ export const Hero = ({ post }: Props) => {
                         transition={{ delay: 0.4, duration: 0.8 }}
                         className="text-lg md:text-xl text-gray-200 drop-shadow-lg line-clamp-3 max-w-xl font-medium shadow-black"
                     >
-                        {/* Description is not available in basic Post type, so we use a placeholder */}
-                        Watch this amazing title now on BBHC Theatre. Experience high-quality streaming without interruptions.
+                        {description || "Watch this amazing title now on BBHC Theatre. Experience high-quality streaming without interruptions."}
                     </motion.p>
 
                     <motion.div
