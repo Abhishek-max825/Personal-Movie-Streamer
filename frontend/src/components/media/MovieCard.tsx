@@ -28,9 +28,14 @@ export const MovieCard = ({ post }: Props) => {
                         onError={() => setImgError(true)}
                     />
                 ) : (
-                    <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black p-4 text-center border border-zinc-700">
-                        <ImageOff className="h-8 w-8 text-zinc-600 mb-2" />
-                        <span className="text-xs text-zinc-400 font-medium line-clamp-3">
+                    <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black p-3 text-center border border-zinc-700 relative">
+                        <img
+                            src="/popcorn-placeholder.png"
+                            alt="Popcorn"
+                            className="w-2
+                            6 h-16 object-contain opacity-60 mb-2"
+                        />
+                        <span className="text-xs text-zinc-400 font-medium line-clamp-2">
                             {post.title}
                         </span>
                     </div>
