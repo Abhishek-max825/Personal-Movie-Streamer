@@ -3,8 +3,34 @@ import Link from 'next/link';
 import Head from 'next/head';
 import { ArrowRight } from 'lucide-react';
 
+import { useEffect, useState } from 'react';
+
 export default function Showcase() {
   const text = "BBHC THEATRE";
+
+  const [particles, setParticles] = useState<{
+    id: number;
+    initialX: string;
+    initialY: string;
+    scale: number;
+    animateY: string;
+    duration: number;
+    width: number;
+    height: number;
+  }[]>([]);
+
+  useEffect(() => {
+    setParticles(Array.from({ length: 20 }).map((_, i) => ({
+      id: i,
+      initialX: Math.random() * 100 + "vw",
+      initialY: Math.random() * 100 + "vh",
+      scale: Math.random() * 0.5 + 0.5,
+      animateY: Math.random() * 100 + "vh",
+      duration: Math.random() * 10 + 20,
+      width: Math.random() * 3,
+      height: Math.random() * 3,
+    })));
+  }, []);
 
   const containerVariants: Variants = {
     hidden: { opacity: 0 },
@@ -42,27 +68,27 @@ export default function Showcase() {
         {/* Background Particles/Stars */}
         <div className="absolute inset-0 z-0">
           <div className="absolute h-full w-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900/50 via-black to-black"></div>
-          {[...Array(20)].map((_, i) => (
+          {particles.map((particle) => (
             <motion.div
-              key={i}
+              key={particle.id}
               className="absolute rounded-full bg-white opacity-20"
               initial={{
-                x: Math.random() * 100 + "vw",
-                y: Math.random() * 100 + "vh",
-                scale: Math.random() * 0.5 + 0.5
+                x: particle.initialX,
+                y: particle.initialY,
+                scale: particle.scale
               }}
               animate={{
-                y: [null, Math.random() * 100 + "vh"],
+                y: [null, particle.animateY],
                 opacity: [0.2, 0.5, 0.2]
               }}
               transition={{
-                duration: Math.random() * 10 + 20,
+                duration: particle.duration,
                 repeat: Infinity,
                 ease: "linear"
               }}
               style={{
-                width: Math.random() * 3 + "px",
-                height: Math.random() * 3 + "px",
+                width: particle.width + "px",
+                height: particle.height + "px",
               }}
             />
           ))}

@@ -20,39 +20,38 @@ const langMap: Record<string, string> = {
 
 // Inject audio selector into Plyr settings menu
 function injectAudioSelector(hls: Hls, tracks: any[]) {
-    // Wait for Plyr menu to be ready
+    if (!tracks || tracks.length === 0) return;
+
+    // cleanup previous instances just in case
+    const existingBtn = document.getElementById('plyr-audio-control');
+    if (existingBtn) existingBtn.remove();
+    const existingPane = document.getElementById('plyr-audio-menu');
+    if (existingPane) existingPane.remove();
+
     const checkInterval = setInterval(() => {
         const menu = document.querySelector('.plyr__menu');
-        if (!menu || document.getElementById('plyr-audio-menu')) return;
+        const container = menu?.querySelector('.plyr__menu__container');
 
-        // Find the Settings home pane (contains Speed button)
-        const allButtons = Array.from(menu.querySelectorAll('button'));
-        console.log("Plyr menu buttons found:", allButtons.length);
+        if (!menu || !container) return;
 
-        const speedBtn = allButtons.find(btn => {
-            const span = btn.querySelector('span');
-            // Log button text for debugging
-            if (span) console.log("Button found:", span.textContent);
-            return span && span.textContent?.trim().toLowerCase() === 'speed';
-        });
+        // The first child div of the container is ALWAYS the "Home" pane in Plyr
+        // (The one that lists Settings, Speed, Quality, etc.)
+        const panes = container.querySelectorAll(':scope > div');
+        if (panes.length === 0) return;
 
-        if (speedBtn) console.log("Speed button found!");
-        else console.log("Speed button NOT found.");
+        const homePane = panes[0] as HTMLElement;
 
-        const homeContent = speedBtn?.parentElement || menu.querySelector('.plyr__menu__container div');
+        // Double check it's the right pane by ensuring it's not hidden if the menu is open
+        // OR just trusting structure. Let's trust structure but verifying it has buttons.
+        if (homePane.tagName !== 'DIV') return;
 
-        if (!homeContent) {
-            console.log("Home content container not found in Plyr menu.");
-            return;
-        }
+        console.log("Found Home Pane. Injecting Audio Menu...");
+        clearInterval(checkInterval);
 
-        console.log("Injecting Audio menu into Plyr settings...");
-        clearInterval(checkInterval); // Stop checking once injected
-
-        // 1. Create Main Menu Button
+        // --- 1. Create Main Menu Button ---
         const audioBtn = document.createElement('button');
         audioBtn.type = 'button';
-        audioBtn.id = 'plyr-audio-control'; // Add ID for cleanup
+        audioBtn.id = 'plyr-audio-control';
         audioBtn.className = 'plyr__control plyr__control--forward';
         audioBtn.role = 'menuitem';
         audioBtn.setAttribute('aria-haspopup', 'true');
@@ -61,49 +60,49 @@ function injectAudioSelector(hls: Hls, tracks: any[]) {
             <span class="plyr__menu__value">Default</span>
         `;
 
-        // Insert after Speed button or append to end
-        if (speedBtn && speedBtn.nextSibling) {
-            console.log("Inserting Audio button after Speed button.");
-            homeContent.insertBefore(audioBtn, speedBtn.nextSibling);
-        } else {
-            console.log("Appending Audio button to home content.");
-            homeContent.appendChild(audioBtn);
-        }
+        // Append to the list of options in the home pane
+        homePane.appendChild(audioBtn);
 
-        // 2. Create Sub-menu Container
+        // --- 2. Create Sub-menu Pane ---
         const audioPane = document.createElement('div');
         audioPane.id = 'plyr-audio-menu';
         audioPane.className = 'plyr__menu__container';
         audioPane.hidden = true;
+
         audioPane.innerHTML = `
             <div class="plyr__control--back">
                 <button type="button" class="plyr__control plyr__control--back">
-                    <span>Settings</span>
                     <span class="plyr__sr-only">Go back to previous menu</span>
+                    <span class="plyr__menu__label">Audio</span>
                 </button>
-                <span class="plyr__menu__label">Audio</span>
             </div>
             <div class="plyr__menu__content"></div>
         `;
 
+        container.appendChild(audioPane);
+
         const contentDiv = audioPane.querySelector('.plyr__menu__content');
         if (!contentDiv) return;
 
-        // 3. Populate Audio Tracks
+        // --- 3. Populate Audio Tracks ---
         tracks.forEach((track, index) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'plyr__control';
             button.role = 'menuitemradio';
+            button.setAttribute('aria-checked', index === hls.audioTrack ? 'true' : 'false');
 
             const langName = langMap[track.lang] || track.lang;
-            // Prefer language name if available, otherwise use track name or index
             let label = langName;
             if (!label) {
                 label = track.name && !track.name.startsWith('audio_') ? track.name : `Audio ${index + 1}`;
             }
 
-            button.innerHTML = `<span>${label}</span>`;
+            // Create badge for selected state
+            button.innerHTML = `
+                <span>${label}</span>
+                <span class="plyr__menu__value"></span>
+            `;
 
             button.addEventListener('click', () => {
                 hls.audioTrack = index;
@@ -114,35 +113,49 @@ function injectAudioSelector(hls: Hls, tracks: any[]) {
             contentDiv.appendChild(button);
         });
 
-        menu.appendChild(audioPane);
-
-        // 4. Navigation Logic
-        const homePane = homeContent.closest('.plyr__menu__container');
-
+        // --- 4. Navigation Handlers ---
+        // Manually handle hiding/showing panes
         const showAudio = () => {
-            if (homePane) (homePane as HTMLElement).hidden = true;
+            // Hide all panes
+            Array.from(container.children).forEach(child => {
+                if (child.tagName === 'DIV') (child as HTMLElement).hidden = true;
+            });
+            // Show Audio
             audioPane.hidden = false;
         };
 
         const showHome = () => {
+            // Hide Audio
             audioPane.hidden = true;
-            if (homePane) (homePane as HTMLElement).hidden = false;
+            // Show Home (first div)
+            homePane.hidden = false;
         };
 
-        audioBtn.addEventListener('click', showAudio);
-        audioPane.querySelector('.plyr__control--back')?.addEventListener('click', showHome);
+        audioBtn.addEventListener('click', (e) => {
+            // We only need to stop immediate propagation to prevent Plyr from hijacking, 
+            // but we must be careful not to break the menu "open" state.
+            // Actually, for forward buttons, standard Plyr behavior is to show next pane.
+            // Since we aren't wired into Plyr's router, we do it manually.
+            showAudio();
+        });
 
-        // 5. Initial state
+        const backBtn = audioPane.querySelector('.plyr__control--back');
+        if (backBtn) {
+            backBtn.addEventListener('click', () => {
+                showHome();
+            });
+        }
+
+        // --- 5. Initial UI ---
         updateAudioUI(hls.audioTrack, tracks, contentDiv as HTMLElement, audioBtn);
 
-        // 6. Listen for external track changes
         hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
             updateAudioUI(data.id, tracks, contentDiv as HTMLElement, audioBtn);
         });
-    }, 1000); // Check every second
 
-    // Clear interval after 30 seconds to avoid infinite checking
-    setTimeout(() => clearInterval(checkInterval), 30000);
+    }, 200);
+
+    setTimeout(() => clearInterval(checkInterval), 10000);
 }
 
 // Update UI when audio track changes
@@ -298,12 +311,124 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration }: Props) 
                     controls: [
                         'play-large', 'play', 'progress', 'current-time', 'duration', 'mute', 'volume', 'captions', 'settings', 'pip', 'airplay', 'fullscreen'
                     ],
-                    autoplay: false,
+                    autoplay: autoPlay,
                     invertTime: false,
                     displayDuration: true,
-                    duration: duration, // Use external duration if available
+                    duration: duration,
                 }}
             />
+
+            {/* Direct Style Injection to Override Plyr Defaults */}
+            <style jsx global>{`
+                /* Force correct Netflix Red */
+                :root {
+                --plyr-color-main: #E50914 !important;
+                --plyr-video-control-color: #e5e5e5;
+                --plyr-range-track-height: 3px;
+                --plyr-range-thumb-height: 14px;
+                --plyr-range-thumb-width: 14px;
+                --plyr-range-thumb-background: #fff;
+                --plyr-range-thumb-shadow: 0 1px 4px rgba(0,0,0,0.5);
+                --plyr-range-fill-background: #E50914 !important;
+                --plyr-menu-background: rgba(20, 20, 20, 0.95);
+                --plyr-menu-color: #fff;
+                }
+
+                /* Enforce THIN track */
+                .plyr--full-ui input[type=range]::-webkit-slider-runnable-track {
+                height: 3px !important;
+                background: rgba(255, 255, 255, 0.25) !important;
+                }
+                .plyr--full-ui input[type=range]::-moz-range-track {
+                height: 3px !important;
+                background: rgba(255, 255, 255, 0.25) !important;
+                }
+                .plyr--full-ui input[type=range]::-ms-track {
+                height: 3px !important;
+                background: rgba(255, 255, 255, 0.25) !important;
+                }
+                
+                /* Enforce WHITE SHADOW THUMB */
+                .plyr--full-ui input[type=range]::-webkit-slider-thumb {
+                height: 14px !important;
+                width: 14px !important;
+                background: #fff !important;
+                box-shadow: 0 1px 4px rgba(0,0,0,0.5) !important;
+                margin-top: -5.5px !important;
+                transform: scale(1);
+                transition: transform 0.2s ease;
+                }
+                .plyr--full-ui input[type=range]::-moz-range-thumb {
+                height: 14px !important;
+                width: 14px !important;
+                background: #fff !important;
+                box-shadow: 0 1px 4px rgba(0,0,0,0.5) !important;
+                }
+
+                /* Hover Effect */
+                .plyr--full-ui input[type=range]:active::-webkit-slider-thumb,
+                .plyr__progress__container:hover input[type=range]::-webkit-slider-thumb {
+                transform: scale(1.3) !important;
+                }
+
+                /* Play Button Static & Glow */
+                .plyr__control--overlaid {
+                background: rgba(229, 9, 20, 0.9) !important;
+                transform: translate(-50%, -50%) !important; 
+                }
+                .plyr__control--overlaid:hover {
+                background: #ff0a16 !important;
+                box-shadow: 0 0 60px rgba(255, 10, 22, 0.8) !important;
+                transform: translate(-50%, -50%) !important;
+                }
+                
+                /* Audio Menu Customization */
+                .plyr__menu__container {
+                    background: rgba(20,20,20,0.95) !important;
+                    backdrop-filter: blur(20px) !important;
+                    border-radius: 8px !important;
+                    padding: 8px !important;
+                }
+                
+                /* Standardize all menu items (Speed, Audio, Quality, etc.) */
+                .plyr__menu__container .plyr__control {
+                    display: flex !important;
+                    align-items: center !important;
+                    justify-content: space-between !important;
+                    width: 100% !important;
+                    padding: 8px 12px !important;
+                    margin: 2px 0 !important;
+                    border-radius: 4px !important;
+                    font-weight: 500 !important;
+                }
+
+                /* Hover states for menu items */
+                .plyr__menu__container .plyr__control:hover {
+                    background: rgba(255, 255, 255, 0.1) !important;
+                }
+
+                /* Fix alignment of label vs value */
+                .plyr__menu__container .plyr__control > span:first-child {
+                    text-align: left;
+                    flex: 1;
+                }
+                
+                .plyr__menu__container .plyr__control .plyr__menu__value {
+                    opacity: 0.7;
+                    margin-right: 4px;
+                    font-size: 0.9em;
+                }
+
+                /* Highlight selected items in submenus */
+                .plyr__menu__container .plyr__control[aria-checked="true"] {
+                    background: rgba(229, 9, 20, 0.1) !important; 
+                    color: #E50914 !important;
+                }
+                .plyr__menu__container .plyr__control[aria-checked="true"]::after {
+                    background: #E50914 !important;
+                    box-shadow: 0 0 8px #E50914 !important;
+                }
+            `}</style>
         </div>
     );
 };
