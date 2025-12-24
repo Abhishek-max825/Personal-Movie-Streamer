@@ -212,12 +212,6 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }
                     console.log("HLS Manifest Parsed", data);
                     if (autoPlay) video.play().catch(() => { });
 
-                    // Force duration again after manifest loaded (as HLS might override it)
-                    if (duration && ref.current && ref.current.plyr) {
-                        console.log("Forcing duration after manifest parsed:", duration);
-                        (ref.current.plyr as any).config.duration = duration;
-                    }
-
                     const tracks = data.audioTracks || hls.audioTracks;
                     console.log("Audio tracks found:", tracks);
 
@@ -225,13 +219,27 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }
                     if (tracks && tracks.length >= 1) {
                         console.log("Calling injectAudioSelector with", tracks.length, "tracks");
                         injectAudioSelector(hls, tracks);
-                    } else {
-                        console.log("No audio tracks found or tracks.length < 1");
                     }
                 });
 
                 hls.on(Hls.Events.ERROR, (event, data) => {
                     console.error("HLS Error:", data);
+                    if (data.fatal) {
+                        switch (data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                console.log("Fatal network error encountered, trying to recover...");
+                                hls.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                console.log("Fatal media error encountered, trying to recover...");
+                                hls.recoverMediaError();
+                                break;
+                            default:
+                                console.error("Unrecoverable HLS error");
+                                hls.destroy();
+                                break;
+                        }
+                    }
                 });
 
                 return () => {
@@ -247,12 +255,6 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }
                 video.src = src;
                 if (autoPlay) video.play().catch(() => { });
             }
-
-            // Force duration after initialization
-            if (duration && ref.current && ref.current.plyr) {
-                console.log("Forcing duration in loadVideo:", duration);
-                (ref.current.plyr as any).config.duration = duration;
-            }
         };
 
         // Give Plyr time to initialize first
@@ -260,20 +262,13 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }
         return () => clearTimeout(timer);
     }, [src, autoPlay]);
 
-    // Force Plyr to use provided duration and override UI
-    useEffect(() => {
-        if (!duration) return;
-
-        // Only set duration if available. We don't use the periodic DOM override anymore
-        // to allow the player to show the exact timing from the stream.
-        if (ref.current && ref.current.plyr && (ref.current.plyr as any).config) {
-            (ref.current.plyr as any).config.duration = duration;
-        }
-    }, [duration]);
+    // Use a unique key to force Plyr to re-initialize when source or duration changes
+    const playerKey = `${src}-${duration || 0}`;
 
     return (
         <div className="w-full aspect-video bg-black rounded-xl overflow-hidden shadow-2xl">
             <Plyr
+                key={playerKey}
                 ref={ref}
                 source={{
                     type: 'video',

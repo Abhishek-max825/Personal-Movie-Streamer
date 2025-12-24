@@ -329,34 +329,60 @@ HEADERS = {
     "Cache-Control": "no-cache",
 }
 
-def get_audio_tracks(source_url: str) -> List[dict]:
+def get_video_metadata(source_url: str) -> dict:
     """
-    Probes the source URL to find audio tracks and their metadata.
-    Returns a list of dicts: [{'index': 0, 'lang': 'eng', 'title': 'English'}, ...]
+    Probes the source URL to find audio tracks and duration.
+    Returns a dict: {'tracks': [...], 'duration': 1234.5}
     """
     # Format headers for ffprobe/ffmpeg
     headers_str = "".join(f"{k}: {v}\r\n" for k, v in HEADERS.items())
     
+    # Validation
+    if not source_url.startswith("http"):
+         print(f"Warning: Skipping ffprobe for non-http URL: {source_url}")
+         return {"tracks": [{"index": 0, "lang": "und", "title": "Unknown"}], "duration": None}
+
     cmd = [
         "ffprobe",
-        "-v", "error",
+        "-v", "quiet",
+        "-print_format", "json",
         "-headers", headers_str,
-        "-select_streams", "a",
-        "-show_entries", "stream=index,tags:stream_tags=language,title,handler_name",
-        "-of", "json",
+        "-show_entries", "format=duration:stream=index,codec_type,tags:stream_tags=language,title,handler_name",
         source_url
     ]
+    
+    # Log the command (excluding sensitive headers if any)
+    print(f"DEBUG: Running ffprobe on {source_url[:60]}...")
+    
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-        if result.returncode != 0:
-            print(f"Warning: ffprobe failed: {result.stderr}")
-            return [{"index": 0, "lang": "und", "title": "Unknown"}] # Fallback
+        # Use a slightly shorter timeout for the probe to avoid hanging the proxy startup too long
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
         
+        if result.returncode != 0:
+            print(f"Warning: ffprobe returned exit code {result.returncode}")
+            if result.stderr:
+                print(f"ffprobe stderr: {result.stderr.strip()[:200]}")
+            return {"tracks": [{"index": 0, "lang": "und", "title": "Unknown"}], "duration": None}
+        
+        if not result.stdout.strip():
+            print("Warning: ffprobe returned empty stdout")
+            return {"tracks": [{"index": 0, "lang": "und", "title": "Unknown"}], "duration": None}
+
         data = json.loads(result.stdout)
+        format_info = data.get("format", {})
+        duration = format_info.get("duration")
+        if duration:
+            try:
+                duration = float(duration)
+            except (ValueError, TypeError):
+                duration = None
+            
         streams = data.get("streams", [])
         
         tracks = []
         for s in streams:
+            if s.get("codec_type") != "audio":
+                 continue
             tags = s.get("tags", {})
             # Try to get a meaningful name
             lang = tags.get("language", "und")
@@ -368,11 +394,17 @@ def get_audio_tracks(source_url: str) -> List[dict]:
                 "title": title
             })
             
-        return tracks if tracks else [{"index": 0, "lang": "und", "title": "Unknown"}]
+        return {
+            "tracks": tracks if tracks else [{"index": 0, "lang": "und", "title": "Unknown"}],
+            "duration": duration
+        }
 
+    except subprocess.TimeoutExpired:
+        print("Warning: ffprobe timed out after 20 seconds")
+        return {"tracks": [{"index": 0, "lang": "und", "title": "Unknown"}], "duration": None}
     except Exception as e:
-        print(f"Warning: Could not probe source: {e}")
-        return [{"index": 0, "lang": "und", "title": "Unknown"}]
+        print(f"Warning: Internal error during ffprobe: {str(e)}")
+        return {"tracks": [{"index": 0, "lang": "und", "title": "Unknown"}], "duration": None}
 
 
 async def detect_gpu_encoder() -> tuple[str, str, str, List[str]]:
@@ -581,8 +613,17 @@ def create_app(hls_dir: Path, playlist_name: str, source_url: str, using_gpu: bo
     async def health(_: web.Request) -> web.Response:
         return web.json_response({"status": "ok", "source": source_url, "playlist": playlist_url})
 
+    async def handle_options(_: web.Request) -> web.Response:
+        return web.Response(status=204, headers={
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type, Range',
+            'Access-Control-Max-Age': '86400',
+        })
+
     app.router.add_get("/", index)
     app.router.add_get("/health", health)
+    app.router.add_route('OPTIONS', '/{tail:.*}', handle_options)
     app.router.add_static("/hls/", path=str(hls_dir), show_index=False)
     return app
 
@@ -665,16 +706,21 @@ async def run_proxy(args: argparse.Namespace) -> None:
             # Default behavior: no default referer for generic URLs
             pass
 
-        # Probe for audio tracks
+        # Probe for audio tracks and duration
         audio_tracks = []
+        detected_duration = None
         if not args.zip_file:
-            print("Probing source for audio tracks...")
-            audio_tracks = get_audio_tracks(args.url)
+            print("Probing source for metadata...")
+            metadata = get_video_metadata(args.url)
+            audio_tracks = metadata["tracks"]
+            detected_duration = metadata["duration"]
             print(f"Found {len(audio_tracks)} audio track(s):")
             for t in audio_tracks:
                 print(f" - Track {t['index']}: {t.get('title', 'Unknown')} ({t.get('lang', 'und')})")
+            if detected_duration:
+                print(f"Detected duration: {detected_duration}s")
         else:
-            print("Streaming from ZIP, skipping audio probe (using default mapping).")
+            print("Streaming from ZIP, skipping metadata probe (using default mapping).")
 
         # Detect GPU encoder
         encoder, encoder_preset, encoder_opts, hw_accel_args = await detect_gpu_encoder()
@@ -815,7 +861,8 @@ async def run_proxy(args: argparse.Namespace) -> None:
             "event": "bound",
             "port": args.port,
             "url": f"http://{display_host}:{args.port}/",
-            "hls": f"http://{display_host}:{args.port}/hls/{playlist_name}"
+            "hls": f"http://{display_host}:{args.port}/hls/{playlist_name}",
+            "duration": detected_duration
         }), flush=True)
 
         print("Press Ctrl+C to stop.")

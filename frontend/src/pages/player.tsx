@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import { startStream } from '@/services/apiClient';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -19,6 +18,7 @@ export default function WatchPage() {
 
     const [showNextOverlay, setShowNextOverlay] = useState(false);
     const [countdown, setCountdown] = useState(5);
+    const [mounted, setMounted] = useState(false);
 
     // Parse duration string (e.g., "2h 45min" or "1h 30m") to seconds
     const parseDuration = (str: string | undefined): number | undefined => {
@@ -46,9 +46,30 @@ export default function WatchPage() {
     const [status, setStatus] = useState('Initializing stream...');
 
     useEffect(() => {
-        if (!link) return;
+        setMounted(true);
+    }, []);
+
+    useEffect(() => {
+        if (showNextOverlay) {
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = 'auto';
+        }
+        return () => {
+            document.body.style.overflow = 'auto';
+        };
+    }, [showNextOverlay]);
+
+    useEffect(() => {
+        if (!link || !mounted) return;
 
         const initStream = async () => {
+            setLoading(true);
+            setError('');
+            setStreamUrl('');
+            setExactDuration(undefined);
+            setShowNextOverlay(false);
+
             try {
                 setStatus('Extracting video source...');
                 // Decode the link
@@ -73,8 +94,14 @@ export default function WatchPage() {
             }
         };
 
-        initStream();
-    }, [link, type]);
+        if (mounted) {
+            initStream();
+        }
+    }, [link, type, mounted]);
+
+    if (!mounted) {
+        return <div className="min-h-screen bg-black" />;
+    }
 
     return (
         <>
@@ -83,8 +110,6 @@ export default function WatchPage() {
             </Head>
 
             <div className="min-h-screen bg-black flex flex-col text-white">
-
-
                 <div className="pt-4 px-4 pb-4">
                     <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-gray-400 hover:text-[#E50914] transition-colors mb-4">
                         <ArrowLeft className="h-5 w-5" /> Back
@@ -110,7 +135,7 @@ export default function WatchPage() {
                             </button>
                         </div>
                     ) : (
-                        <div className="w-full max-w-6xl relative">
+                        <div className="w-full max-w-6xl relative group">
                             <VideoPlayer
                                 src={streamUrl}
                                 autoPlay
@@ -122,6 +147,21 @@ export default function WatchPage() {
                                     }
                                 }}
                             />
+
+                            {nextLink && !showNextOverlay && (
+                                <button
+                                    onClick={() => {
+                                        const { nextLink: _, nextTitle: __, ...restQuery } = router.query;
+                                        router.push({
+                                            pathname: '/player',
+                                            query: { ...restQuery, link: nextLink }
+                                        });
+                                    }}
+                                    className="absolute top-4 right-4 z-40 bg-black/60 hover:bg-[#E50914] text-white px-4 py-2 rounded-full backdrop-blur-md border border-white/20 transition-all opacity-0 group-hover:opacity-100 flex items-center gap-2 font-bold text-sm"
+                                >
+                                    Next Episode <ArrowLeft className="h-4 w-4 rotate-180" />
+                                </button>
+                            )}
 
                             <AnimatePresence>
                                 {showNextOverlay && (
@@ -202,18 +242,11 @@ export default function WatchPage() {
                         </div>
                     )}
                 </div>
-
-                <style jsx>{`
-                    :global(body) {
-                        overflow: ${showNextOverlay ? 'hidden' : 'auto'};
-                    }
-                `}</style>
             </div>
         </>
     );
 }
 
-// Separate component for the countdown logic to avoid re-rendering the whole page
 function CountdownTimer({ initialCount, onComplete, onTick }: { initialCount: number, onComplete: () => void, onTick: (val: number) => void }) {
     useEffect(() => {
         let count = initialCount;
@@ -226,6 +259,7 @@ function CountdownTimer({ initialCount, onComplete, onTick }: { initialCount: nu
             }
         }, 1000);
         return () => clearInterval(timer);
-    }, []);
+    }, [initialCount, onComplete, onTick]);
+
     return null;
 }
