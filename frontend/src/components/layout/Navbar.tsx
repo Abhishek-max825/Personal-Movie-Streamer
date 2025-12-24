@@ -44,10 +44,6 @@ export const Navbar = () => {
                                 className={`${isSearchOpen ? 'w-60 opacity-100 ml-2' : 'w-0 opacity-0'} bg-transparent text-white text-sm focus:outline-none transition-all duration-300 placeholder-gray-400`}
                             />
                         </div>
-
-                        <div className="h-8 w-8 overflow-hidden rounded-md bg-zinc-800 cursor-pointer border border-transparent hover:border-white/50 transition-all">
-                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" alt="User" />
-                        </div>
                     </div>
                 </div>
             </div>

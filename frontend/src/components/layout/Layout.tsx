@@ -16,9 +16,6 @@ export const Layout = ({ children }: Props) => {
             <main className="relative min-h-screen">
                 {children}
             </main>
-            <footer className="border-t border-white/10 py-8 text-center text-sm text-slate-500">
-                <p>© {new Date().getFullYear()} StreamHub. All rights reserved.</p>
-            </footer>
         </div>
     );
 };

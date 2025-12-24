@@ -257,7 +257,12 @@ export async function hubcloudExtracter(
                 index === self.findIndex((s) => s.url === stream.url)
         );
 
-        // Validate URLs to ensure they point to actual video content
+        // VALIDATION DISABLED: Let the proxy handle stream validation during playback
+        // The strict validation was causing 403 errors and blocking valid streams
+        // that require specific headers/referers only available during actual playback
+        console.log(`✅ Extracted ${uniqueStreams.length} stream(s) (validation disabled)`);
+
+        /* ORIGINAL VALIDATION CODE - DISABLED
         console.log(`🔍 Validating ${uniqueStreams.length} extracted stream(s)...`);
         const validatedStreams: Stream[] = [];
 
@@ -278,6 +283,10 @@ export async function hubcloudExtracter(
         }
 
         return validatedStreams;
+        */
+
+        // Return all streams without validation
+        return uniqueStreams;
     } catch (error: any) {
         console.error("❌ Hubcloud extraction error:", error.message);
         return [];
