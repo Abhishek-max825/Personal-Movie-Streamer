@@ -106,10 +106,12 @@ export default function TitleDetails() {
                                         <Calendar className="h-4 w-4" />
                                         <span>2024</span>
                                     </div>
-                                    <div className="flex items-center gap-1.5 bg-zinc-800/80 text-zinc-200 px-3 py-1 rounded-md border border-zinc-700 backdrop-blur-md">
-                                        <Clock className="h-4 w-4" />
-                                        <span>{meta.duration || '120'} min</span>
-                                    </div>
+                                    {meta.duration && (
+                                        <div className="flex items-center gap-1.5 bg-zinc-800/80 text-zinc-200 px-3 py-1 rounded-md border border-zinc-700 backdrop-blur-md">
+                                            <Clock className="h-4 w-4" />
+                                            <span>{meta.duration}</span>
+                                        </div>
+                                    )}
                                     <div className="flex items-center gap-1.5 bg-red-600/10 text-red-500 px-3 py-1 rounded-md border border-red-600/30 uppercase tracking-widest">
                                         <Film className="h-4 w-4" />
                                         <span>{meta.type}</span>

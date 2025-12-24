@@ -264,39 +264,11 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }
     useEffect(() => {
         if (!duration) return;
 
-        console.log("Setting forced duration:", duration);
+        // Only set duration if available. We don't use the periodic DOM override anymore
+        // to allow the player to show the exact timing from the stream.
         if (ref.current && ref.current.plyr && (ref.current.plyr as any).config) {
             (ref.current.plyr as any).config.duration = duration;
         }
-
-        // Nuclear option: Directly manipulate DOM to ensure duration is shown correctly
-        // This defeats any HLS/stream override that tries to set it to 11s or whatever
-        const formatTime = (seconds: number) => {
-            const h = Math.floor(seconds / 3600);
-            const m = Math.floor((seconds % 3600) / 60);
-            const s = Math.floor(seconds % 60);
-            if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-            return `${m}:${s.toString().padStart(2, '0')}`;
-        };
-
-        const updateDurationUI = () => {
-            const durationEl = document.querySelector('.plyr__time--duration');
-            if (durationEl) {
-                // Only override if it's wildly wrong (like < 1 minute but we expect > 10 mins)
-                // Or just always override if we have a trusted duration
-                // Using textContent override
-                const formatted = formatTime(duration);
-                if (durationEl.textContent !== formatted) {
-                    // We intentionally don't overwrite if it matches, to avoid flickering if Plyr is somehow right
-                    // But here we trust our duration more.
-                    // Check if Plyr shows something like "00:11" vs "01:45:00"
-                    durationEl.textContent = formatted;
-                }
-            }
-        };
-
-        const interval = setInterval(updateDurationUI, 500); // Check every 500ms
-        return () => clearInterval(interval);
     }, [duration]);
 
     return (

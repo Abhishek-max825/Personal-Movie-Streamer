@@ -40,6 +40,7 @@ export default function WatchPage() {
     const durationSec = parseDuration(duration as string);
 
     const [streamUrl, setStreamUrl] = useState('');
+    const [exactDuration, setExactDuration] = useState<number | undefined>(undefined);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [status, setStatus] = useState('Initializing stream...');
@@ -58,6 +59,9 @@ export default function WatchPage() {
 
                 if (data.proxyUrl) {
                     setStreamUrl(data.proxyUrl);
+                    if (data.duration) {
+                        setExactDuration(data.duration);
+                    }
                 } else {
                     throw new Error('No stream URL returned');
                 }
@@ -110,7 +114,7 @@ export default function WatchPage() {
                             <VideoPlayer
                                 src={streamUrl}
                                 autoPlay
-                                duration={durationSec}
+                                duration={exactDuration || durationSec}
                                 onEnded={() => {
                                     if (nextLink) {
                                         setShowNextOverlay(true);

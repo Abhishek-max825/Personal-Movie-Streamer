@@ -107,8 +107,7 @@ export const getMeta = async function ({
 
     // Default fallbacks if no duration found
     if (!duration) {
-      if (type === "series") duration = "45 min"; // Reasonable default for episodes
-      else duration = "2h"; // Reasonable default for movies
+      duration = ""; // Leave empty if not found so frontend can detect it from stream
     }
 
     // Series Handling

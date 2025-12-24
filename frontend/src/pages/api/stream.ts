@@ -146,6 +146,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         res.status(200).json({
             streamUrl,
             proxyUrl: `http://localhost:${proxyPort}/hls/stream.m3u8`,
+            duration: await getExactDuration(cleanUrl),
             headers: {}
         });
 
@@ -162,5 +163,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         // Generic error
         res.status(500).json({ error: error.message || 'Internal Server Error' });
+    }
+}
+
+async function getExactDuration(url: string): Promise<number | undefined> {
+    try {
+        console.log('🎬 Probing for exact duration:', url.substring(0, 60) + '...');
+        const ffprobe = spawnSync('ffprobe', [
+            '-v', 'error',
+            '-show_entries', 'format=duration',
+            '-of', 'default=noprint_wrappers=1:nokey=1',
+            url
+        ], { encoding: 'utf-8', timeout: 15000 });
+
+        if (ffprobe.error) {
+            console.error('ffprobe error:', ffprobe.error.message);
+            return undefined;
+        }
+
+        const durationStr = ffprobe.stdout.trim();
+        if (durationStr) {
+            const duration = parseFloat(durationStr);
+            if (!isNaN(duration) && duration > 0) {
+                console.log(`✅ Exact duration detected: ${duration}s`);
+                return duration;
+            }
+        }
+        return undefined;
+    } catch (e) {
+        console.error('Failed to get exact duration:', e);
+        return undefined;
     }
 }
