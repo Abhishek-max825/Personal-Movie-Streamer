@@ -40,14 +40,14 @@ export const Row = ({ title, movies }: Props) => {
             <div className="relative">
                 <button
                     onClick={() => scroll('left')}
-                    className="absolute left-0 top-0 bottom-0 z-40 m-auto h-full w-12 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 flex items-center justify-center"
+                    className="absolute left-0 top-0 bottom-0 z-40 h-full w-14 opacity-0 group-hover:opacity-100 transition-all duration-300 bg-black/50 hover:bg-black/70 flex items-center justify-center backdrop-blur-sm"
                 >
-                    <ChevronLeft className="h-8 w-8 text-white" />
+                    <ChevronLeft className="h-10 w-10 text-white drop-shadow-lg transform hover:scale-125 transition-transform" />
                 </button>
 
                 <div
                     ref={rowRef}
-                    className="flex items-center gap-2 overflow-x-auto scrollbar-hide px-4 scroll-smooth"
+                    className="flex items-center gap-3 overflow-x-auto scrollbar-hide px-4 scroll-smooth py-4"
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >
                     {movies.map((movie, idx) => (
@@ -59,9 +59,9 @@ export const Row = ({ title, movies }: Props) => {
 
                 <button
                     onClick={() => scroll('right')}
-                    className="absolute right-0 top-0 bottom-0 z-40 m-auto h-full w-12 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 flex items-center justify-center"
+                    className="absolute right-0 top-0 bottom-0 z-40 h-full w-14 opacity-0 group-hover:opacity-100 transition-all duration-300 bg-black/50 hover:bg-black/70 flex items-center justify-center backdrop-blur-sm"
                 >
-                    <ChevronRight className="h-8 w-8 text-white" />
+                    <ChevronRight className="h-10 w-10 text-white drop-shadow-lg transform hover:scale-125 transition-transform" />
                 </button>
             </div>
         </motion.div>

@@ -106,10 +106,10 @@ export default function Showcase() {
               <motion.span
                 key={index}
                 variants={childVariants}
-                className="text-6xl md:text-8xl lg:text-9xl font-black text-white tracking-widest inline-block"
+                className="text-4xl sm:text-6xl md:text-8xl lg:text-9xl font-black text-white tracking-normal sm:tracking-widest inline-block"
                 style={{
                   textShadow: "0 0 40px rgba(229, 9, 20, 0.5)",
-                  marginRight: letter === " " ? "1rem" : "0" // Add spacing for spaces
+                  marginRight: letter === " " ? (index > 4 ? "0.5rem" : "1rem") : "0"
                 }}
               >
                 {letter === " " ? "\u00A0" : letter}
@@ -121,7 +121,7 @@ export default function Showcase() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 2, duration: 1 }}
-            className="text-lg md:text-2xl text-gray-300 font-light tracking-[0.5em] uppercase mb-12"
+            className="text-sm md:text-2xl text-gray-300 font-light tracking-widest md:tracking-[0.5em] uppercase mb-12"
           >
             Experience the Magic
           </motion.p>
@@ -133,11 +133,11 @@ export default function Showcase() {
           >
             <Link
               href="/home"
-              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-red-600/30 bg-red-600/10 px-8 py-4 text-lg font-semibold text-red-500 transition-all hover:border-red-600 hover:bg-red-600 hover:text-white"
+              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-red-500/50 bg-red-600/10 px-10 py-5 text-xl font-bold text-red-500 transition-all duration-500 hover:border-red-500 hover:bg-red-600 hover:text-white hover:shadow-[0_0_40px_rgba(229,9,20,0.6)]"
             >
-              <span>Enter StreamHub</span>
-              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
-              <div className="absolute inset-0 -z-10 bg-gradient-to-r from-red-600/0 via-red-600/10 to-red-600/0 opacity-0 transition-opacity group-hover:opacity-100" />
+              <span className="relative z-10">Enter StreamHub</span>
+              <ArrowRight className="relative z-10 h-6 w-6 transition-transform duration-300 group-hover:translate-x-1" />
+              <div className="absolute inset-0 -z-0 bg-gradient-to-r from-red-600/0 via-red-600/20 to-red-600/0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 blur-xl" />
             </Link>
           </motion.div>
         </div>

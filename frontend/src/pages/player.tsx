@@ -5,6 +5,8 @@ import { startStream } from '@/services/apiClient';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { motion, AnimatePresence } from 'framer-motion';
+
 
 const VideoPlayer = dynamic(() => import('@/components/media/VideoPlayer').then(mod => mod.VideoPlayer), {
     ssr: false,
@@ -13,7 +15,10 @@ const VideoPlayer = dynamic(() => import('@/components/media/VideoPlayer').then(
 
 export default function WatchPage() {
     const router = useRouter();
-    const { link, type, duration } = router.query;
+    const { link, type, duration, nextLink, nextTitle } = router.query;
+
+    const [showNextOverlay, setShowNextOverlay] = useState(false);
+    const [countdown, setCountdown] = useState(5);
 
     // Parse duration string (e.g., "2h 45min" or "1h 30m") to seconds
     const parseDuration = (str: string | undefined): number | undefined => {
@@ -70,46 +75,153 @@ export default function WatchPage() {
     return (
         <>
             <Head>
-                <title>Watching... - StreamHub</title>
+                <title>Watching... - BBHC Theatre</title>
             </Head>
 
-            <div className="min-h-screen bg-black flex flex-col">
-                <div className="p-4">
-                    <div className="p-4">
-                        <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
-                            <ArrowLeft className="h-5 w-5" /> Back
-                        </button>
-                    </div>
+            <div className="min-h-screen bg-black flex flex-col text-white">
+
+
+                <div className="pt-4 px-4 pb-4">
+                    <button onClick={() => router.back()} className="inline-flex items-center gap-2 text-gray-400 hover:text-[#E50914] transition-colors mb-4">
+                        <ArrowLeft className="h-5 w-5" /> Back
+                    </button>
                 </div>
 
-                <div className="flex-1 flex items-center justify-center p-4">
+                <div className="flex-1 flex items-center justify-center p-4 relative overflow-hidden">
                     {loading ? (
                         <div className="text-center space-y-4">
-                            <Loader2 className="h-12 w-12 animate-spin text-blue-500 mx-auto" />
-                            <p className="text-slate-300 text-lg animate-pulse">{status}</p>
-                            <p className="text-slate-500 text-sm">This might take a few seconds...</p>
+                            <Loader2 className="h-12 w-12 animate-spin text-[#E50914] mx-auto" />
+                            <p className="text-gray-300 text-lg animate-pulse">{status}</p>
+                            <p className="text-gray-500 text-sm">This might take a few seconds...</p>
                         </div>
                     ) : error ? (
                         <div className="text-center max-w-md">
-                            <div className="text-red-500 text-xl mb-4">⚠️ Stream Error</div>
-                            <p className="text-slate-300 mb-6">{error}</p>
+                            <div className="text-[#E50914] text-xl mb-4">⚠️ Stream Error</div>
+                            <p className="text-gray-300 mb-6">{error}</p>
                             <button
                                 onClick={() => router.reload()}
-                                className="px-6 py-2 bg-blue-600 rounded-full text-white hover:bg-blue-500"
+                                className="px-6 py-2 bg-[#E50914] rounded-full text-white hover:bg-[#b20710] transition-colors font-medium"
                             >
                                 Retry
                             </button>
                         </div>
                     ) : (
-                        <div className="w-full max-w-6xl">
-                            <VideoPlayer src={streamUrl} autoPlay duration={durationSec} />
-                            <div className="mt-4 text-center text-slate-500 text-xs">
-                                Stream URL: {streamUrl}
-                            </div>
+                        <div className="w-full max-w-6xl relative">
+                            <VideoPlayer
+                                src={streamUrl}
+                                autoPlay
+                                duration={durationSec}
+                                onEnded={() => {
+                                    if (nextLink) {
+                                        setShowNextOverlay(true);
+                                        setCountdown(5);
+                                    }
+                                }}
+                            />
+
+                            <AnimatePresence>
+                                {showNextOverlay && (
+                                    <motion.div
+                                        initial={{ opacity: 0 }}
+                                        animate={{ opacity: 1 }}
+                                        className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md rounded-xl border border-white/10"
+                                    >
+                                        <CountdownTimer
+                                            initialCount={5}
+                                            onTick={setCountdown}
+                                            onComplete={() => {
+                                                const { nextLink: _, nextTitle: __, ...restQuery } = router.query;
+                                                router.push({
+                                                    pathname: '/player',
+                                                    query: { ...restQuery, link: nextLink }
+                                                });
+                                                setShowNextOverlay(false);
+                                            }}
+                                        />
+                                        <div className="max-w-md w-full text-center space-y-8 p-8">
+                                            <div className="space-y-2">
+                                                <p className="text-zinc-500 font-black uppercase tracking-[0.3em] text-xs">Up Next</p>
+                                                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tighter line-clamp-2">
+                                                    {nextTitle ? decodeURIComponent(nextTitle as string) : 'Next Episode'}
+                                                </h3>
+                                            </div>
+
+                                            <div className="relative h-24 w-24 mx-auto flex items-center justify-center">
+                                                <svg className="h-full w-full rotate-[-90deg]">
+                                                    <circle
+                                                        cx="48" cy="48" r="44"
+                                                        stroke="currentColor"
+                                                        strokeWidth="4"
+                                                        fill="transparent"
+                                                        className="text-white/10"
+                                                    />
+                                                    <motion.circle
+                                                        cx="48" cy="48" r="44"
+                                                        stroke="currentColor"
+                                                        strokeWidth="4"
+                                                        fill="transparent"
+                                                        strokeDasharray="276"
+                                                        initial={{ strokeDashoffset: 276 }}
+                                                        animate={{ strokeDashoffset: 0 }}
+                                                        transition={{ duration: 5, ease: "linear" }}
+                                                        className="text-red-600"
+                                                    />
+                                                </svg>
+                                                <span className="absolute text-3xl font-black text-white">{countdown}</span>
+                                            </div>
+
+                                            <div className="flex flex-col sm:flex-row gap-4">
+                                                <button
+                                                    onClick={() => {
+                                                        const { nextLink: _, nextTitle: __, ...restQuery } = router.query;
+                                                        router.push({
+                                                            pathname: '/player',
+                                                            query: { ...restQuery, link: nextLink }
+                                                        });
+                                                        setShowNextOverlay(false);
+                                                    }}
+                                                    className="flex-1 bg-white text-black font-black py-4 rounded-lg hover:bg-zinc-200 transition active:scale-95"
+                                                >
+                                                    Play Now
+                                                </button>
+                                                <button
+                                                    onClick={() => setShowNextOverlay(false)}
+                                                    className="flex-1 bg-zinc-800 text-white font-black py-4 rounded-lg hover:bg-zinc-700 transition active:scale-95"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                         </div>
                     )}
                 </div>
+
+                <style jsx>{`
+                    :global(body) {
+                        overflow: ${showNextOverlay ? 'hidden' : 'auto'};
+                    }
+                `}</style>
             </div>
         </>
     );
+}
+
+// Separate component for the countdown logic to avoid re-rendering the whole page
+function CountdownTimer({ initialCount, onComplete, onTick }: { initialCount: number, onComplete: () => void, onTick: (val: number) => void }) {
+    useEffect(() => {
+        let count = initialCount;
+        const timer = setInterval(() => {
+            count -= 1;
+            onTick(count);
+            if (count <= 0) {
+                clearInterval(timer);
+                onComplete();
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, []);
+    return null;
 }

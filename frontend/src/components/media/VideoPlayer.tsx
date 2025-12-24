@@ -8,6 +8,7 @@ interface Props {
     poster?: string;
     autoPlay?: boolean;
     duration?: number; // Duration in seconds
+    onEnded?: () => void;
 }
 
 // Language code mapping
@@ -182,7 +183,7 @@ function updateAudioUI(trackId: number, tracks: any[], contentDiv: HTMLElement, 
     if (valueSpan) valueSpan.textContent = trackName;
 }
 
-export const VideoPlayer = ({ src, poster, autoPlay = false, duration }: Props) => {
+export const VideoPlayer = ({ src, poster, autoPlay = false, duration, onEnded }: Props) => {
     const ref = useRef<APITypes>(null);
     const hlsRef = useRef<Hls | null>(null);
 
@@ -316,6 +317,7 @@ export const VideoPlayer = ({ src, poster, autoPlay = false, duration }: Props) 
                     displayDuration: true,
                     duration: duration,
                 }}
+                onEnded={onEnded}
             />
 
             {/* Direct Style Injection to Override Plyr Defaults */}
